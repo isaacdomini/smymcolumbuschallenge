@@ -1,0 +1,132 @@
+require "base64"
+require "tmpdir"
+
+default_platform(:ios)
+
+BUNDLE_ID = "com.tesarsoft.smym.biblegames"
+TEAM_ID = ENV["APPLE_TEAM_ID"] || "9U7QNFPALD"
+XCODEPROJ = "App/App.xcodeproj"
+WORKSPACE = "App/App.xcworkspace"
+
+def asc_api_key
+  params = {
+    key_id: ENV.fetch("APP_STORE_CONNECT_API_KEY_KEY_ID"),
+    issuer_id: ENV.fetch("APP_STORE_CONNECT_API_KEY_ISSUER_ID")
+  }
+  if ENV["APP_STORE_CONNECT_API_KEY_KEY_FILEPATH"].to_s.empty?
+    params[:key_content] = ENV.fetch("APP_STORE_CONNECT_API_KEY_KEY")
+    params[:is_key_content_base64] = ENV["APP_STORE_CONNECT_API_KEY_IS_BASE64"] == "true"
+  else
+    params[:key_filepath] = ENV["APP_STORE_CONNECT_API_KEY_KEY_FILEPATH"]
+  end
+  app_store_connect_api_key(**params)
+end
+
+# Installs the distribution certificate (IOS_DIST_CERTIFICATE_BASE64 + password)
+# into a temporary keychain and the App Store profile (IOS_PROVISIONING_PROFILE_BASE64).
+# Returns the profile name.
+def install_signing
+  setup_ci if ENV["CI"]
+
+  cert_path = File.join(Dir.tmpdir, "ios_distribution.p12")
+  profile_path = File.join(Dir.tmpdir, "appstore.mobileprovision")
+  File.binwrite(cert_path, Base64.decode64(ENV.fetch("IOS_DIST_CERTIFICATE_BASE64")))
+  File.binwrite(profile_path, Base64.decode64(ENV.fetch("IOS_PROVISIONING_PROFILE_BASE64")))
+
+  import_certificate(
+    certificate_path: cert_path,
+    certificate_password: ENV["IOS_DIST_CERTIFICATE_PASSWORD"].to_s,
+    keychain_name: ENV["MATCH_KEYCHAIN_NAME"] || "fastlane_tmp_keychain",
+    keychain_password: ENV["MATCH_KEYCHAIN_PASSWORD"].to_s
+  )
+  profile_name = FastlaneCore::ProvisioningProfile.parse(profile_path)["Name"]
+  install_provisioning_profile(path: profile_path)
+  File.delete(cert_path)
+  File.delete(profile_path)
+
+  profile_name
+end
+
+def prepare_versions(api_key)
+  unless ENV["IOS_VERSION_NAME"].to_s.empty?
+    increment_version_number(xcodeproj: XCODEPROJ, version_number: ENV["IOS_VERSION_NAME"])
+  end
+
+  if ENV["IOS_BUILD_NUMBER"].to_s.empty?
+    latest = latest_testflight_build_number(
+      api_key: api_key,
+      app_identifier: BUNDLE_ID,
+      initial_build_number: 0
+    )
+    increment_build_number(xcodeproj: XCODEPROJ, build_number: latest.to_i + 1)
+  else
+    increment_build_number(xcodeproj: XCODEPROJ, build_number: ENV["IOS_BUILD_NUMBER"])
+  end
+end
+
+def build_release_ipa(api_key)
+  profile_name = install_signing
+  prepare_versions(api_key)
+
+  update_code_signing_settings(
+    path: XCODEPROJ,
+    use_automatic_signing: false,
+    team_id: TEAM_ID,
+    bundle_identifier: BUNDLE_ID,
+    code_sign_identity: "Apple Distribution",
+    profile_name: profile_name,
+    targets: ["App"],
+    build_configurations: ["Release"]
+  )
+
+  build_app(
+    workspace: WORKSPACE,
+    scheme: "App",
+    configuration: "Release",
+    export_method: "app-store",
+    output_directory: "build",
+    output_name: "App.ipa",
+    clean: true,
+    export_options: {
+      signingStyle: "manual",
+      teamID: TEAM_ID,
+      provisioningProfiles: { BUNDLE_ID => profile_name }
+    }
+  )
+end
+
+platform :ios do
+  desc "Build a signed release IPA without uploading"
+  lane :build_release do
+    api_key = asc_api_key
+    build_release_ipa(api_key)
+  end
+
+  desc "Build and upload to TestFlight"
+  lane :beta do
+    api_key = asc_api_key
+    build_release_ipa(api_key)
+    upload_to_testflight(
+      api_key: api_key,
+      app_identifier: BUNDLE_ID,
+      ipa: "build/App.ipa",
+      skip_waiting_for_build_processing: true
+    )
+  end
+
+  desc "Build and upload to App Store Connect (does not submit for review)"
+  lane :release do
+    api_key = asc_api_key
+    build_release_ipa(api_key)
+    upload_to_app_store(
+      api_key: api_key,
+      app_identifier: BUNDLE_ID,
+      ipa: "build/App.ipa",
+      skip_metadata: true,
+      skip_screenshots: true,
+      submit_for_review: false,
+      precheck_include_in_app_purchases: false,
+      force: true
+    )
+  end
+end

@@ -40,3 +40,16 @@ ios
 # Push notification keys
 /server/firebase-service-account.json
 /server/*.p8
+# Fastlane
+**/fastlane/report.xml
+**/fastlane/Preview.html
+**/fastlane/screenshots
+**/fastlane/test_output
+**/fastlane/README.md
+
+# Signing files and store keys
+*.jks
+*.keystore
+*.p12
+*.mobileprovision
+play-store-key.json
