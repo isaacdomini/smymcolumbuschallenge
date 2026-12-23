@@ -2,7 +2,7 @@ import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.tesarsoft.smym.biblegames',
-  appName: 'SMYM Bible Games',
+  appName: 'Selah - Daily Bible Challenges',
   webDir: 'dist',
   plugins: {
     PushNotifications: {
