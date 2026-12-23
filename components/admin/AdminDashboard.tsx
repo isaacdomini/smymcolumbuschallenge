@@ -10,12 +10,13 @@ import DailyMessageManager from './DailyMessageManager';
 import SupportManager from './SupportManager';
 import BannerManager from './BannerManager';
 import GroupManager from './GroupManager';
+import NotificationManager from './NotificationManager';
 
 import FeatureFlagManager from './FeatureFlagManager';
-
 import SubmissionViewer from './SubmissionViewer';
+import GameStagingManager from './GameStagingManager';
 
-type Tab = 'challenges' | 'games' | 'submissions' | 'users' | 'logs' | 'messages' | 'support' | 'banners' | 'features' | 'groups';
+type Tab = 'challenges' | 'games' | 'aigames' | 'submissions' | 'users' | 'logs' | 'messages' | 'support' | 'banners' | 'features' | 'groups' | 'notifications';
 
 const AdminDashboard: React.FC = () => {
     const { user } = useAuth();
@@ -42,10 +43,12 @@ const AdminDashboard: React.FC = () => {
     const tabs: { id: Tab; label: string }[] = [
         { id: 'challenges', label: 'Challenges' },
         { id: 'games', label: 'Game Builder' },
+        { id: 'aigames', label: 'AI Games' },
         { id: 'submissions', label: 'Submissions' },
         { id: 'messages', label: 'Daily Messages' },
         { id: 'banners', label: 'Banner Messages' },
         { id: 'groups', label: 'Groups' },
+        { id: 'notifications', label: '🔔 Notifications' },
         { id: 'users', label: 'Users' },
         { id: 'features', label: 'Feature Flags' },
         { id: 'logs', label: 'Logs' },
@@ -101,10 +104,12 @@ const AdminDashboard: React.FC = () => {
                         challenges={challenges}
                     />
                 )}
+                {activeTab === 'aigames' && <GameStagingManager userId={user.id} />}
                 {activeTab === 'submissions' && <SubmissionViewer />}
                 {activeTab === 'messages' && <DailyMessageManager />}
                 {activeTab === 'banners' && <BannerManager />}
                 {activeTab === 'groups' && <GroupManager />}
+                {activeTab === 'notifications' && <NotificationManager />}
                 {activeTab === 'users' && <UserManager />}
                 {activeTab === 'features' && <FeatureFlagManager />}
                 {activeTab === 'logs' && <LogViewer />}
