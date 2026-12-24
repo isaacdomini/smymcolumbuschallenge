@@ -1,6 +1,7 @@
 
 import { Group, PublicGroup, GroupInvite } from '../types';
 import { storage } from '../utils/storage';
+import { apiFetch } from './api';
 
 const getAuthHeaders = async () => {
   const token = await storage.get('token');
@@ -15,7 +16,7 @@ const getAuthHeaders = async () => {
 // ==========================================
 
 export const getGroups = async (): Promise<Group[]> => {
-  const response = await fetch('/api/groups', {
+  const response = await apiFetch('/api/groups', {
     headers: await getAuthHeaders()
   });
   if (!response.ok) throw new Error('Failed to fetch groups');
@@ -24,7 +25,7 @@ export const getGroups = async (): Promise<Group[]> => {
 
 export const getPublicGroups = async (search?: string): Promise<PublicGroup[]> => {
   const params = search ? `?search=${encodeURIComponent(search)}` : '';
-  const response = await fetch(`/api/groups/public${params}`, {
+  const response = await apiFetch(`/api/groups/public${params}`, {
     headers: await getAuthHeaders()
   });
   if (!response.ok) {
@@ -36,7 +37,7 @@ export const getPublicGroups = async (search?: string): Promise<PublicGroup[]> =
 };
 
 export const createGroup = async (name: string, isPublic = false): Promise<Group> => {
-  const response = await fetch('/api/groups', {
+  const response = await apiFetch('/api/groups', {
     method: 'POST',
     headers: await getAuthHeaders(),
     body: JSON.stringify({ name, isPublic })
@@ -46,7 +47,7 @@ export const createGroup = async (name: string, isPublic = false): Promise<Group
 };
 
 export const updateGroup = async (groupId: string, updates: { name?: string; isPublic?: boolean }): Promise<void> => {
-  const response = await fetch(`/api/groups/${groupId}`, {
+  const response = await apiFetch(`/api/groups/${groupId}`, {
     method: 'PUT',
     headers: await getAuthHeaders(),
     body: JSON.stringify(updates)
@@ -59,7 +60,7 @@ export const updateGroup = async (groupId: string, updates: { name?: string; isP
 // ==========================================
 
 export const joinGroup = async (code: string): Promise<{ message: string; groupName: string; groupId?: string }> => {
-  const response = await fetch('/api/groups/join', {
+  const response = await apiFetch('/api/groups/join', {
     method: 'POST',
     headers: await getAuthHeaders(),
     body: JSON.stringify({ code })
@@ -72,7 +73,7 @@ export const joinGroup = async (code: string): Promise<{ message: string; groupN
 };
 
 export const joinPublicGroup = async (groupId: string): Promise<{ message: string; groupName: string }> => {
-  const response = await fetch(`/api/groups/${groupId}/join`, {
+  const response = await apiFetch(`/api/groups/${groupId}/join`, {
     method: 'POST',
     headers: await getAuthHeaders()
   });
@@ -84,7 +85,7 @@ export const joinPublicGroup = async (groupId: string): Promise<{ message: strin
 };
 
 export const leaveGroup = async (groupId: string): Promise<void> => {
-  const response = await fetch(`/api/groups/${groupId}/leave`, {
+  const response = await apiFetch(`/api/groups/${groupId}/leave`, {
     method: 'POST',
     headers: await getAuthHeaders()
   });
@@ -96,7 +97,7 @@ export const leaveGroup = async (groupId: string): Promise<void> => {
 // ==========================================
 
 export const getGroupMembers = async (groupId: string): Promise<any[]> => {
-  const response = await fetch(`/api/groups/${groupId}/members`, {
+  const response = await apiFetch(`/api/groups/${groupId}/members`, {
     headers: await getAuthHeaders()
   });
   if (!response.ok) throw new Error('Failed to fetch group members');
@@ -104,7 +105,7 @@ export const getGroupMembers = async (groupId: string): Promise<any[]> => {
 };
 
 export const addUserToGroup = async (groupId: string, userId: string): Promise<void> => {
-  const response = await fetch(`/api/groups/${groupId}/members`, {
+  const response = await apiFetch(`/api/groups/${groupId}/members`, {
     method: 'POST',
     headers: await getAuthHeaders(),
     body: JSON.stringify({ userId })
@@ -116,7 +117,7 @@ export const addUserToGroup = async (groupId: string, userId: string): Promise<v
 };
 
 export const removeUserFromGroup = async (groupId: string, userId: string): Promise<void> => {
-  const response = await fetch(`/api/groups/${groupId}/members/${userId}`, {
+  const response = await apiFetch(`/api/groups/${groupId}/members/${userId}`, {
     method: 'DELETE',
     headers: await getAuthHeaders()
   });
@@ -124,7 +125,7 @@ export const removeUserFromGroup = async (groupId: string, userId: string): Prom
 };
 
 export const updateMemberRole = async (groupId: string, userId: string, role: 'member' | 'admin'): Promise<void> => {
-  const response = await fetch(`/api/groups/${groupId}/members/${userId}/role`, {
+  const response = await apiFetch(`/api/groups/${groupId}/members/${userId}/role`, {
     method: 'PATCH',
     headers: await getAuthHeaders(),
     body: JSON.stringify({ role })
@@ -137,7 +138,7 @@ export const updateMemberRole = async (groupId: string, userId: string, role: 'm
 // ==========================================
 
 export const createInvite = async (groupId: string, options?: { maxUses?: number; expiresInHours?: number }): Promise<GroupInvite> => {
-  const response = await fetch(`/api/groups/${groupId}/invites`, {
+  const response = await apiFetch(`/api/groups/${groupId}/invites`, {
     method: 'POST',
     headers: await getAuthHeaders(),
     body: JSON.stringify(options || {})
@@ -147,7 +148,7 @@ export const createInvite = async (groupId: string, options?: { maxUses?: number
 };
 
 export const getInvites = async (groupId: string): Promise<GroupInvite[]> => {
-  const response = await fetch(`/api/groups/${groupId}/invites`, {
+  const response = await apiFetch(`/api/groups/${groupId}/invites`, {
     headers: await getAuthHeaders()
   });
   if (!response.ok) throw new Error('Failed to fetch invites');
@@ -155,7 +156,7 @@ export const getInvites = async (groupId: string): Promise<GroupInvite[]> => {
 };
 
 export const revokeInvite = async (groupId: string, inviteId: string): Promise<void> => {
-  const response = await fetch(`/api/groups/${groupId}/invites/${inviteId}`, {
+  const response = await apiFetch(`/api/groups/${groupId}/invites/${inviteId}`, {
     method: 'DELETE',
     headers: await getAuthHeaders()
   });

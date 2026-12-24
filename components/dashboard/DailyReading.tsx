@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
+import { apiFetch } from '../../services/api';
 
 type Lang = 'en' | 'ml';
 
@@ -160,7 +161,7 @@ const DailyReading: React.FC = () => {
     setLoading(true);
     setError(false);
     const url = day === null ? `${API_BASE_URL}/daily-reading` : `${API_BASE_URL}/daily-reading/${day}`;
-    fetch(url)
+    apiFetch(url)
       .then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();

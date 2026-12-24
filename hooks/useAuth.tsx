@@ -125,8 +125,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       console.log("Forced logout event received, clearing session.");
       // Manually clear storage here just in case the state updates don't propagate in time
-      storage.remove('user');
-      storage.remove('token');
+      try {
+        await Promise.all([storage.remove('user'), storage.remove('token')]);
+      } catch (e) {
+        console.error("Failed to clear stored session during forced logout", e);
+      }
       setUser(null);
     };
 

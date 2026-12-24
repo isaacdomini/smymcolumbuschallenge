@@ -202,7 +202,7 @@ router.post('/register-verify', authenticateToken, async (req: Request, res: Res
 
     // Issue JWT token (same as password login)
     const token = jwt.sign({ id: user.id, isAdmin: user.is_admin }, JWT_SECRET, {
-      expiresIn: '365d',
+      expiresIn: '7d',
     });
 
     res.json({
@@ -326,7 +326,7 @@ router.post('/authenticate-verify', async (req: Request, res: Response) => {
     );
 
     const token = jwt.sign({ id: user.id, isAdmin: user.is_admin }, JWT_SECRET, {
-      expiresIn: '365d',
+      expiresIn: '7d',
     });
 
     res.json({ ...user, token, groups: groupsResult.rows });
