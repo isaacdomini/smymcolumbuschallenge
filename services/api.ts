@@ -6,7 +6,21 @@ const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 // --- GLOBAL FETCH INTERCEPTOR ---
 const originalFetch = globalThis.fetch;
+
+/** Pull the bearer token a request was sent with, if any */
+const getRequestToken = (input: RequestInfo | URL, init?: RequestInit): string | null => {
+    try {
+        const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        const auth = headers.get('Authorization');
+        return auth && auth.startsWith('Bearer ') ? auth.slice(7) : null;
+    } catch (e) {
+        return null;
+    }
+};
+
 globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
+    // Remember which session this request belongs to before it goes out
+    const requestToken = getRequestToken(input, init);
     const response = await originalFetch(input, init);
     
     if (response.status === 401 || response.status === 403) {
@@ -18,7 +32,9 @@ globalThis.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
                 data.error === 'Forbidden: Invalid token' ||
                 data.error === 'Unauthorized'
             ) {
-                window.dispatchEvent(new Event('auth:logout'));
+                // Include the token so a late response from an old session
+                // doesn't log out a newer login (see AuthProvider)
+                window.dispatchEvent(new CustomEvent('auth:logout', { detail: { token: requestToken } }));
             }
         } catch (e) {
             // Ignore parse errors
@@ -305,14 +321,13 @@ export const passkeyHasPasskey = async (email: string): Promise<boolean> => {
 };
 
 /**
- * Registration Step 1 — Get options from server.
+ * Registration Step 1 — Get options from server for the logged-in user.
  * Returns the PublicKeyCredentialCreationOptions JSON to pass to the browser.
  */
-export const passkeyRegisterChallenge = async (email: string): Promise<any> => {
+export const passkeyRegisterChallenge = async (): Promise<any> => {
     const response = await fetch(`${API_BASE_URL}/passkey/register-challenge`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email }),
+        headers: await getAuthHeaders(),
     });
     if (!response.ok) {
         const err = await response.json();
@@ -326,13 +341,12 @@ export const passkeyRegisterChallenge = async (email: string): Promise<any> => {
  * Returns a JWT token + user object on success.
  */
 export const passkeyRegisterVerify = async (
-    email: string,
     registrationResponse: any
 ): Promise<any> => {
     const response = await fetch(`${API_BASE_URL}/passkey/register-verify`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ email, registrationResponse }),
+        headers: await getAuthHeaders(),
+        body: JSON.stringify({ registrationResponse }),
     });
     if (!response.ok) {
         const err = await response.json();

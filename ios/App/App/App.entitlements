@@ -8,6 +8,7 @@
 	<array>
 		<string>applinks:youth.columbuschurch.org</string>
 		<string>applinks:smymgame.tesarsoft.com</string>
+		<string>webcredentials:smymgame.tesarsoft.com</string>
 	</array>
 </dict>
 </plist>

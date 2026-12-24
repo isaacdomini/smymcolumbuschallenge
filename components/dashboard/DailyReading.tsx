@@ -1,4 +1,5 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
 
 type Lang = 'en' | 'ml';
 
@@ -32,6 +33,14 @@ interface DailyReadingResponse {
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 const LANG_KEY = 'smym-biy-language';
+const PLAN_TIME_ZONE = 'America/New_York';
+
+/** Today's calendar date (YYYY-MM-DD) in the plan's time zone, same as the server uses. */
+function todayInPlanZone(): string {
+  return new Intl.DateTimeFormat('en-CA', {
+    timeZone: PLAN_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(new Date());
+}
 
 const UI = {
   dayOf: { en: (d: number, t: number) => `Day ${d} of ${t}`, ml: (d: number, t: number) => `ദിവസം ${d} / ${t}` },
@@ -114,6 +123,37 @@ const DailyReading: React.FC = () => {
   const [error, setError] = useState(false);
   const [open, setOpen] = useState<Record<number, boolean>>({ 0: true });
   const [reloadKey, setReloadKey] = useState(0);
+  // Plan-zone date the current data was loaded for, so we can tell when the day rolled over
+  const loadedDate = useRef<string | null>(null);
+
+  // Keep "today" current if the page stays open past midnight or the app is
+  // resumed the next day (native resume, tab becoming visible, window focus).
+  useEffect(() => {
+    const refreshIfDayChanged = () => {
+      if (document.visibilityState === 'hidden') return;
+      const today = todayInPlanZone();
+      if (loadedDate.current && loadedDate.current !== today) {
+        loadedDate.current = today;
+        // If the user was browsing another day, jump back to the new today
+        setDay(null);
+        setReloadKey(k => k + 1);
+      }
+    };
+
+    const interval = window.setInterval(refreshIfDayChanged, 60 * 1000);
+    document.addEventListener('visibilitychange', refreshIfDayChanged);
+    window.addEventListener('focus', refreshIfDayChanged);
+    window.addEventListener('pageshow', refreshIfDayChanged);
+    const resumeListener = CapacitorApp.addListener('resume', refreshIfDayChanged);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshIfDayChanged);
+      window.removeEventListener('focus', refreshIfDayChanged);
+      window.removeEventListener('pageshow', refreshIfDayChanged);
+      resumeListener.then(handle => handle.remove()).catch(() => { });
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -127,6 +167,7 @@ const DailyReading: React.FC = () => {
       })
       .then((json: DailyReadingResponse) => {
         if (cancelled) return;
+        loadedDate.current = todayInPlanZone();
         setData(json);
         setOpen({ 0: true });
       })

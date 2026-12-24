@@ -9,8 +9,8 @@ function send(res: Response, requestedDay: number | null) {
     if (!data) {
       return res.status(404).json({ error: 'Day not found' });
     }
-    // Day-specific responses can be cached for a while; today's reading changes at midnight.
-    res.set('Cache-Control', requestedDay ? 'public, max-age=86400' : 'public, max-age=300');
+    // Every response carries today's day/date, which changes at midnight, so always revalidate.
+    res.set('Cache-Control', 'no-cache');
     return res.json(data);
   } catch (err) {
     console.error('Failed to load daily reading', err);

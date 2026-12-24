@@ -19,8 +19,8 @@ interface AuthContextType {
   updateUser: (data: Partial<User>) => Promise<void>;
   /** Sign in using a registered passkey (biometric/platform authenticator) */
   loginWithPasskey: () => Promise<void>;
-  /** Register a new passkey for the user identified by email */
-  registerPasskey: (email: string) => Promise<void>;
+  /** Register a new passkey for the currently logged-in user */
+  registerPasskey: () => Promise<void>;
   /** Whether WebAuthn / passkeys are supported on this device */
   passkeySupported: boolean;
 }
@@ -112,7 +112,17 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   }, []);
 
   useEffect(() => {
-    const handleForceLogout = () => {
+    const handleForceLogout = async (event: Event) => {
+      const failedToken = (event as CustomEvent<{ token: string | null }>).detail?.token ?? null;
+      const currentToken = await storage.get('token');
+
+      // A response that was sent without a token, or with a token from an
+      // earlier session, says nothing about the session that's active now.
+      if (!failedToken || (currentToken && failedToken !== currentToken)) {
+        console.log("Ignoring logout event from a stale or unauthenticated request.");
+        return;
+      }
+
       console.log("Forced logout event received, clearing session.");
       // Manually clear storage here just in case the state updates don't propagate in time
       storage.remove('user');
@@ -206,15 +216,15 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
    * Register a passkey for the given email.
    * Called after password-based login to layer a passkey on top.
    */
-  const registerPasskey = useCallback(async (email: string) => {
-    // Step 1: get registration options from server
-    const options = await api.passkeyRegisterChallenge(email);
+  const registerPasskey = useCallback(async () => {
+    // Step 1: get registration options from server (uses the current session token)
+    const options = await api.passkeyRegisterChallenge();
 
     // Step 2: browser/OS shows biometric enrolment prompt
     const registrationResponse = await startRegistration({ optionsJSON: options });
 
     // Step 3: verify with server (also returns a fresh token, but we don't need to re-login)
-    await api.passkeyRegisterVerify(email, registrationResponse);
+    await api.passkeyRegisterVerify(registrationResponse);
   }, []);
 
   return (

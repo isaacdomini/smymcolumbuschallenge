@@ -1,5 +1,6 @@
 import { Router, Request, Response } from 'express';
 import pool from '../db/pool.js';
+import { authenticateToken } from '../middleware/auth.js';
 import jwt from 'jsonwebtoken';
 import {
   generateRegistrationOptions,
@@ -74,20 +75,20 @@ async function consumeChallenge(
 // ============================================================
 // REGISTRATION — Step 1: Generate challenge
 // POST /api/passkey/register-challenge
-// Body: { email: string }
+// Requires: Authorization: Bearer <token> (a passkey can only be added to your own account)
 // ============================================================
-router.post('/register-challenge', async (req: Request, res: Response) => {
+router.post('/register-challenge', authenticateToken, async (req: Request, res: Response) => {
   try {
-    const { email } = req.body;
-    if (!email) return res.status(400).json({ error: 'email is required' });
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
-    // Find user by email
+    // Find the logged-in user
     const userResult = await pool.query(
-      'SELECT id, name, email FROM users WHERE email = $1',
-      [email]
+      'SELECT id, name, email FROM users WHERE id = $1',
+      [userId]
     );
     if (userResult.rows.length === 0) {
-      return res.status(404).json({ error: 'No account found with that email' });
+      return res.status(404).json({ error: 'User not found' });
     }
     const user = userResult.rows[0];
 
@@ -110,7 +111,9 @@ router.post('/register-challenge', async (req: Request, res: Response) => {
       attestationType: 'none',
       excludeCredentials,
       authenticatorSelection: {
-        residentKey: 'preferred',
+        // Login uses discoverable credentials (empty allowCredentials), so require one
+        residentKey: 'required',
+        requireResidentKey: true,
         userVerification: 'preferred',
         authenticatorAttachment: 'platform',
       },
@@ -128,19 +131,24 @@ router.post('/register-challenge', async (req: Request, res: Response) => {
 // ============================================================
 // REGISTRATION — Step 2: Verify and save credential
 // POST /api/passkey/register-verify
-// Body: { email: string, registrationResponse: PublicKeyCredential }
 // ============================================================
-router.post('/register-verify', async (req: Request, res: Response) => {
+// Requires: Authorization: Bearer <token>
+// Body: { registrationResponse: PublicKeyCredential }
+// ============================================================
+router.post('/register-verify', authenticateToken, async (req: Request, res: Response) => {
   try {
-    const { email, registrationResponse } = req.body;
-    if (!email || !registrationResponse) {
-      return res.status(400).json({ error: 'email and registrationResponse are required' });
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const { registrationResponse } = req.body;
+    if (!registrationResponse) {
+      return res.status(400).json({ error: 'registrationResponse is required' });
     }
 
-    // Find user
+    // Find the logged-in user
     const userResult = await pool.query(
-      'SELECT id, name, email, is_admin FROM users WHERE email = $1',
-      [email]
+      'SELECT id, name, email, is_admin FROM users WHERE id = $1',
+      [userId]
     );
     if (userResult.rows.length === 0) {
       return res.status(404).json({ error: 'User not found' });
@@ -157,6 +165,11 @@ router.post('/register-verify', async (req: Request, res: Response) => {
     const challengeRecord = await consumeChallenge(expectedChallenge, 'registration');
     if (!challengeRecord) {
       return res.status(400).json({ error: 'Invalid or expired challenge' });
+    }
+
+    // The challenge must have been issued to this same logged-in user
+    if (!challengeRecord.userId || challengeRecord.userId !== user.id) {
+      return res.status(400).json({ error: 'Challenge does not belong to this user' });
     }
 
     const verification = await verifyRegistrationResponse({

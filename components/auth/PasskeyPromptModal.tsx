@@ -2,11 +2,10 @@ import React, { useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 
 interface PasskeyPromptModalProps {
-  email: string;
   onDismiss: () => void;
 }
 
-const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ email, onDismiss }) => {
+const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ onDismiss }) => {
   const { registerPasskey } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState('');
@@ -16,7 +15,7 @@ const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ email, onDismis
     setError('');
     setIsLoading(true);
     try {
-      await registerPasskey(email);
+      await registerPasskey();
       setDone(true);
     } catch (err: any) {
       // User cancelled the OS prompt — don't treat as a hard error
@@ -34,6 +33,9 @@ const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ email, onDismis
     <div
       className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="passkey-prompt-title"
     >
       {/* Sheet / card */}
       <div
@@ -48,7 +50,7 @@ const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ email, onDismis
                 <path strokeLinecap="round" strokeLinejoin="round" d="M5 13l4 4L19 7" />
               </svg>
             </div>
-            <h3 className="text-xl font-bold text-white mb-2">Passkey saved!</h3>
+            <h3 id="passkey-prompt-title" className="text-xl font-bold text-white mb-2">Passkey saved!</h3>
             <p className="text-gray-400 text-sm mb-6">
               Next time, just tap <span className="text-yellow-400 font-semibold">Sign in with Passkey</span> — no password needed.
             </p>
@@ -76,7 +78,7 @@ const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ email, onDismis
                   <circle cx="12" cy="16" r="1.5" fill="currentColor" />
                 </svg>
               </div>
-              <h3 className="text-xl font-bold text-white mb-1">Sign in faster next time</h3>
+              <h3 id="passkey-prompt-title" className="text-xl font-bold text-white mb-1">Sign in faster next time</h3>
               <p className="text-gray-400 text-sm">
                 Use Face ID, fingerprint, or Windows Hello — no password needed.
               </p>

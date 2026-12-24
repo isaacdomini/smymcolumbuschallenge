@@ -3,6 +3,7 @@ import Modal from '../ui/Modal';
 import { useAuth } from '../../hooks/useAuth';
 import { usePushNotifications } from '../../hooks/usePushNotifications';
 import PasskeyPromptModal from './PasskeyPromptModal';
+import { passkeyHasPasskey } from '../../services/api';
 
 interface AuthModalProps {
   onClose: () => void;
@@ -36,7 +37,6 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
 
   // After password login, show passkey setup prompt if they have no passkey yet
   const [showPasskeyPrompt, setShowPasskeyPrompt] = useState(false);
-  const [loggedInEmail, setLoggedInEmail] = useState('');
 
   // ── Passkey sign-in ─────────────────────────────────────────────
   const handlePasskeyLogin = async () => {
@@ -68,9 +68,8 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
           await subscribeToPush();
         }
 
-        // After successful password login, show passkey prompt
-        if (passkeySupported) {
-          setLoggedInEmail(email);
+        // After successful password login, offer passkey setup if they don't have one yet
+        if (passkeySupported && !(await passkeyHasPasskey(email))) {
           setShowPasskeyPrompt(true);
         } else {
           onClose();
@@ -112,7 +111,6 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
   if (showPasskeyPrompt) {
     return (
       <PasskeyPromptModal
-        email={loggedInEmail}
         onDismiss={onClose}
       />
     );
@@ -157,7 +155,8 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
           )}
 
           {/* ── Passkey Button (Login & Signup tabs) ─────────── */}
-          {currentView !== 'forgot-password' && passkeySupported && (
+          {/* Passkeys can only sign in to an existing account, so hide this on Sign Up */}
+          {currentView === 'login' && passkeySupported && (
             <>
               <button
                 type="button"
@@ -180,9 +179,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                 ) : (
                   <>
                     <PasskeyIcon />
-                    <span>
-                      {currentView === 'login' ? 'Sign in with Passkey' : 'Sign up with Passkey'}
-                    </span>
+                    <span>Sign in with Passkey</span>
                   </>
                 )}
               </button>

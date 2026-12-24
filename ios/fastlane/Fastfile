@@ -26,7 +26,9 @@ end
 # into a temporary keychain and the App Store profile (IOS_PROVISIONING_PROFILE_BASE64).
 # Returns the profile name.
 def install_signing
-  setup_ci if ENV["CI"]
+  # Creates the temporary fastlane_tmp_keychain that import_certificate writes to.
+  # Forced so local runs work too, not just CI.
+  setup_ci(force: true)
 
   cert_path = File.join(Dir.tmpdir, "ios_distribution.p12")
   profile_path = File.join(Dir.tmpdir, "appstore.mobileprovision")
