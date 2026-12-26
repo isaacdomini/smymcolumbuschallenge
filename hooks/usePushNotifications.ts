@@ -2,6 +2,7 @@ import { useState, useEffect, useCallback } from 'react';
 import { useAuth } from './useAuth';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications, Token, PushNotificationSchema, ActionPerformed } from '@capacitor/push-notifications';
+import { apiFetch } from '../services/api';
 
 const VITE_API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -45,7 +46,7 @@ export const usePushNotifications = () => {
             await PushNotifications.addListener('registration', (token: Token) => {
                 console.log('Native push registration success, token:', token.value);
                 // Send token to backend
-                fetch(`${VITE_API_URL}/subscribe`, {
+                apiFetch(`${VITE_API_URL}/subscribe`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({ 
@@ -175,7 +176,7 @@ export const usePushNotifications = () => {
 
             const swRegistration = await navigator.serviceWorker.ready;
             
-            const response = await fetch(`${VITE_API_URL}/vapid-public-key`);
+            const response = await apiFetch(`${VITE_API_URL}/vapid-public-key`);
             if (!response.ok) throw new Error('Failed to fetch VAPID key');
             const { publicKey } = await response.json();
 
@@ -184,7 +185,7 @@ export const usePushNotifications = () => {
                 applicationServerKey: urlBase64ToUint8Array(publicKey)
             });
 
-            const saveResponse = await fetch(`${VITE_API_URL}/subscribe`, {
+            const saveResponse = await apiFetch(`${VITE_API_URL}/subscribe`, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json' },
                 body: JSON.stringify({ userId: user.id, subscription, platform: 'web' })

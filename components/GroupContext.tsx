@@ -3,6 +3,7 @@ import React, { createContext, useContext, useEffect, useState } from 'react';
 import { Group } from '../types';
 import { storage } from '../utils/storage';
 import { useAuth } from '../hooks/useAuth';
+import { apiFetch } from '../services/api';
 
 interface GroupContextType {
   currentGroup: Group | null;
@@ -31,7 +32,7 @@ export const GroupProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     try {
       setIsLoading(true);
       const token = await storage.get('token');
-      const response = await fetch('/api/groups/my', {
+      const response = await apiFetch('/api/groups/my', {
         headers: {
           'Authorization': `Bearer ${token}`
         }

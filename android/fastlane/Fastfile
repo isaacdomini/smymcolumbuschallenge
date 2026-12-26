@@ -1,0 +1,75 @@
+default_platform(:android)
+
+PACKAGE_NAME = "com.tesarsoft.smym.christiangames"
+PLAY_TRACKS = %w[internal alpha beta production].freeze
+
+def play_json_key
+  ENV["PLAY_STORE_JSON_KEY"] || "/secrets/play-store-key.json"
+end
+
+def aab_path
+  File.expand_path("../app/build/outputs/bundle/release/app-release.aab", __dir__)
+end
+
+# Next version code: ANDROID_VERSION_CODE if set, otherwise one more than the
+# highest code already uploaded to any Play track. Returns nil (keep the code
+# in build.gradle) when Play can't be queried, e.g. for an unsigned dry run.
+def next_version_code
+  return ENV["ANDROID_VERSION_CODE"].to_i unless ENV["ANDROID_VERSION_CODE"].to_s.empty?
+
+  key = play_json_key
+  unless File.exist?(key)
+    UI.important("No Play Store key at #{key}; keeping versionCode from build.gradle")
+    return nil
+  end
+
+  codes = PLAY_TRACKS.flat_map do |track|
+    google_play_track_version_codes(package_name: PACKAGE_NAME, track: track, json_key: key)
+  rescue StandardError => e
+    UI.message("Could not read version codes for '#{track}': #{e.message}")
+    []
+  end
+
+  codes.empty? ? nil : codes.max + 1
+end
+
+platform :android do
+  desc "Set ANDROID_VERSION_CODE to the next unused Play Store version code"
+  lane :bump_version_code do
+    code = next_version_code
+    ENV["ANDROID_VERSION_CODE"] = code.to_s if code
+    UI.message("versionCode: #{code || 'from build.gradle'}")
+    code
+  end
+
+  desc "Build a release AAB (and APK). Signed only when ANDROID_KEYSTORE_PATH is set"
+  lane :build_release do |options|
+    bump_version_code unless options[:skip_bump]
+
+    gradle(task: "clean bundleRelease", project_dir: ".")
+    gradle(task: "assembleRelease", project_dir: ".") if options[:apk]
+
+    UI.user_error!("Expected AAB at #{aab_path}") unless File.exist?(aab_path)
+    aab_path
+  end
+
+  desc "Build the release AAB and upload it to Google Play (track defaults to internal)"
+  lane :deploy do |options|
+    build_release(skip_bump: options[:skip_bump])
+
+    track = options[:track] || ENV["PLAY_TRACK"] || "internal"
+    release_status = options[:release_status] || ENV["PLAY_RELEASE_STATUS"] || "completed"
+
+    upload_to_play_store(
+      package_name: PACKAGE_NAME,
+      json_key: play_json_key,
+      track: track,
+      aab: aab_path,
+      release_status: release_status,
+      skip_upload_apk: true,
+      skip_upload_metadata: true,
+      skip_upload_images: true,
+      skip_upload_screenshots: true
+    )
+  end
+end
