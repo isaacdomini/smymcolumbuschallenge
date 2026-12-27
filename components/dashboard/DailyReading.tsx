@@ -100,11 +100,11 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
 
   return (
     <section id="daily-reading" className="selah-card mb-8 bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700 text-left" aria-label="Bible in a Year daily reading">
-      <div className="p-4 sm:p-6">
+      <div className="p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-wider text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
-            <h2 lang={lang} className={`font-bold text-white mt-1 ${ml ? 'text-xl leading-relaxed' : 'text-2xl'}`}>
+            <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
+            <h2 lang={lang} className={`font-bold text-white mt-2 ${ml ? 'text-xl leading-relaxed' : 'text-2xl'}`}>
               {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
             </h2>
           </div>

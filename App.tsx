@@ -895,7 +895,10 @@ const MainContent: React.FC = () => {
           </IonRefresher>
         )}
 
-        <main className="container mx-auto p-4 md:p-6 pt-safe-top pb-safe-bottom">
+        <main
+          className="container mx-auto px-4 pt-5 pb-6 md:px-6 md:pt-7"
+          style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
+        >
           {globalMessage && (
             <div className="mb-4 p-4 text-center bg-green-700 text-white rounded-lg shadow-lg animate-fade-in">
               {globalMessage}

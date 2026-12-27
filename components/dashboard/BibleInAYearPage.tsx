@@ -587,11 +587,11 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       {guestBanner}
 
       <section className="selah-card bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700" aria-label="Bible in a Year reading">
-        <div className="p-4 sm:p-6 border-b border-gray-700">
+        <div className="p-5 sm:p-6 border-b border-gray-700">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs uppercase tracking-wider text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
-              <h1 lang={lang} className={`font-bold text-white mt-1 ${ml ? 'text-2xl leading-relaxed' : 'text-3xl'}`}>
+              <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
+              <h1 lang={lang} className={`font-bold text-white mt-2 ${ml ? 'text-2xl leading-relaxed' : 'text-3xl'}`}>
                 {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
               </h1>
             </div>
@@ -641,7 +641,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         </div>
 
       {data && !error && data.media && (lang === 'ml' ? data.media.ml : data.media.en) && (
-        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
+        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
           <h2 lang={lang} className={`text-lg font-bold text-yellow-400 mb-4 ${ml ? 'leading-relaxed' : ''}`}>
             {ml ? 'കേൾക്കുക & കാണുക' : 'Listen & Watch'}
           </h2>
@@ -823,7 +823,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       </section>
 
       {/* Day selector: available to everyone */}
-      <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6">
+      <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold text-white">{user ? 'Your reading progress' : 'Browse days'}</h2>
           <button type="button" onClick={() => setShowGrid(g => !g)} className="text-sm text-yellow-400 hover:underline">
@@ -898,7 +898,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
       {/* Notification settings for logged-in users */}
       {user && (
-        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6">
+        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6">
           <h2 className="text-lg font-bold text-white">Reading reminder notifications</h2>
           <label className="mt-3 flex items-center gap-2 text-gray-200">
             <input
