@@ -5,9 +5,10 @@ import { useAuth } from '../../hooks/useAuth';
 import { storage } from '../../utils/storage';
 import AuthModal from '../auth/AuthModal';
 import {
-  API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayInPlanZone,
+  API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
+import { isLocalReadingRemindersAvailable, refreshLocalReadingReminders } from '../../services/localReadingReminders';
 import FloatingAudioControls from './FloatingAudioControls';
 import NativeAudioControls from './NativeAudioControls';
 import {
@@ -75,7 +76,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     let cancelled = false;
     setLoading(true);
     setError(false);
-    const url = day === null ? `${API_BASE_URL}/daily-reading` : `${API_BASE_URL}/daily-reading/${day}`;
+    const url = withDeviceTimeZone(day === null ? `${API_BASE_URL}/daily-reading` : `${API_BASE_URL}/daily-reading/${day}`);
     apiFetch(url)
       .then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -83,7 +84,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       })
       .then((json: DailyReadingResponse) => {
         if (cancelled) return;
-        loadedDate.current = todayInPlanZone();
+        loadedDate.current = todayOnDevice();
         loadedTodayDay.current = json.today_day;
         setData(json);
       })
@@ -92,18 +93,18 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     return () => { cancelled = true; };
   }, [day, reloadKey]);
 
-  // Plan-zone date the current reading was loaded for, and the today_day it reported
+  // Device-local date the current reading was loaded for, and the today_day it reported
   const loadedDate = useRef<string | null>(null);
   const loadedTodayDay = useRef<number | null>(null);
   const dayRef = useRef<number | null>(day);
   dayRef.current = day;
 
-  // Keep "today" current if the page stays open past midnight ET or the app/tab is
+  // Keep "today" current if the page stays open past local midnight or the app/tab is
   // resumed the next day. If the user was viewing today, follow the new today.
   useEffect(() => {
     const refreshIfDayChanged = () => {
       if (document.visibilityState === 'hidden') return;
-      const today = todayInPlanZone();
+      const today = todayOnDevice();
       if (!loadedDate.current || loadedDate.current === today) return;
       loadedDate.current = today;
       const viewing = dayRef.current;
@@ -194,6 +195,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           if (!completed && has) return prev.filter(dayNumber => dayNumber !== d);
           return prev;
         });
+        // Marking today done cancels its remaining local reminders (and unmarking restores them).
+        refreshLocalReadingReminders().catch(() => { });
       }
     } catch (e) {
       console.error('Failed to update reading completion', e);
@@ -242,6 +245,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         if (!(await sessionStillOwnsSave())) return;
         if (json.preferences) setPrefs(json.preferences);
         setPrefsStatus('Saved');
+        refreshLocalReadingReminders().catch(() => { });
       } catch {
         if (seq === prefsSaveSeq.current && userIdRef.current === queuedUserId) {
           setPrefsStatus('Could not save. Please try again.');
@@ -292,6 +296,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     </div>
   );
 
+  const localReminderTimes = isLocalReadingRemindersAvailable();
+
   const hourOptions = (value: number | null, onChange: (v: number | null) => void, label: string) => (
     <select
       aria-label={label}
@@ -301,7 +307,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       className="bg-gray-900 border border-gray-600 rounded-md px-3 py-2 text-gray-100 disabled:opacity-50"
     >
       {Array.from({ length: 24 }, (_, h) => (
-        <option key={h} value={h}>{formatHour(h)} ET</option>
+        <option key={h} value={h}>{formatHour(h)}{localReminderTimes ? '' : ' ET'}</option>
       ))}
       <option value="off">Off</option>
     </select>
@@ -914,7 +920,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               <p className="text-xs text-gray-400 mt-1">Only sent if today's reading isn't marked done yet.</p>
             </div>
           </div>
-          <p className="text-xs text-gray-500 mt-3">Times are Eastern Time. Defaults are 7:00 AM and 7:00 PM. Choose "Off" to skip a reminder.</p>
+          <p className="text-xs text-gray-500 mt-3">{localReminderTimes ? "Times are in your device's local time." : 'Times are Eastern Time.'} Defaults are 7:00 AM and 7:00 PM. Choose "Off" to skip a reminder.</p>
           {prefsStatus && <p className={`text-sm mt-2 ${prefsStatus === 'Saved' ? 'text-green-400' : 'text-red-400'}`}>{prefsStatus}</p>}
         </section>
       )}

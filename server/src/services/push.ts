@@ -76,33 +76,41 @@ function initializeAPN() {
 initializeAPN(); // Initialize on server start
 
 // --- Database Subscription Management ---
-export const saveSubscription = async (userId: string | null, subscriptionOrToken: any, platform: string, deviceId: string | null = null) => {
+export const saveSubscription = async (
+    userId: string | null,
+    subscriptionOrToken: any,
+    platform: string,
+    deviceId: string | null = null,
+    handlesLocalReminders: boolean | null = null
+) => {
     if (platform === 'web') {
         // Handle Web Push subscription
         const subscription = subscriptionOrToken;
         await pool.query(
-            `INSERT INTO push_subscriptions (user_id, endpoint, keys, platform, device_id, updated_at)
-             VALUES ($1, $2, $3, 'web', $4, CURRENT_TIMESTAMP)
+            `INSERT INTO push_subscriptions (user_id, endpoint, keys, platform, device_id, handles_local_reminders, updated_at)
+             VALUES ($1, $2, $3, 'web', $4, COALESCE($5::boolean, false), CURRENT_TIMESTAMP)
              ON CONFLICT (endpoint) DO UPDATE SET
                user_id = EXCLUDED.user_id,
                keys = EXCLUDED.keys,
                platform = 'web',
                device_id = COALESCE(EXCLUDED.device_id, push_subscriptions.device_id),
+               handles_local_reminders = COALESCE($5::boolean, push_subscriptions.handles_local_reminders),
                updated_at = CURRENT_TIMESTAMP`,
-            [userId, subscription.endpoint, JSON.stringify(subscription.keys), deviceId]
+            [userId, subscription.endpoint, JSON.stringify(subscription.keys), deviceId, handlesLocalReminders]
         );
     } else {
         // Handle Native Push token (ios or android)
         const token = subscriptionOrToken;
         await pool.query(
-            `INSERT INTO push_subscriptions (user_id, device_token, platform, device_id, updated_at)
-             VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
+            `INSERT INTO push_subscriptions (user_id, device_token, platform, device_id, handles_local_reminders, updated_at)
+             VALUES ($1, $2, $3, $4, COALESCE($5::boolean, false), CURRENT_TIMESTAMP)
              ON CONFLICT (device_token) DO UPDATE SET
                user_id = EXCLUDED.user_id,
                platform = EXCLUDED.platform,
                device_id = COALESCE(EXCLUDED.device_id, push_subscriptions.device_id),
+               handles_local_reminders = COALESCE($5::boolean, push_subscriptions.handles_local_reminders),
                updated_at = CURRENT_TIMESTAMP`,
-            [userId, token, platform, deviceId]
+            [userId, token, platform, deviceId, handlesLocalReminders]
         );
     }
 };

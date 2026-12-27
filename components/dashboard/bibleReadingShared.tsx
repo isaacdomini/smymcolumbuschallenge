@@ -39,11 +39,34 @@ export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 const LANG_KEY = 'smym-biy-language';
 const PLAN_TIME_ZONE = 'America/New_York';
 
-/** Today's calendar date (YYYY-MM-DD) in the plan's time zone, same as the server uses. */
-export function todayInPlanZone(): string {
-  return new Intl.DateTimeFormat('en-CA', {
-    timeZone: PLAN_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
-  }).format(new Date());
+/** The device's IANA time zone, falling back to the plan's zone if it can't be detected. */
+export function deviceTimeZone(): string {
+  try {
+    const tz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    if (tz) {
+      new Intl.DateTimeFormat('en-US', { timeZone: tz });
+      return tz;
+    }
+  } catch { }
+  return PLAN_TIME_ZONE;
+}
+
+/** Today's calendar date (YYYY-MM-DD) on this device, so the reading day rolls over at local midnight. */
+export function todayOnDevice(): string {
+  try {
+    return new Intl.DateTimeFormat('en-CA', {
+      timeZone: deviceTimeZone(), year: 'numeric', month: '2-digit', day: '2-digit',
+    }).format(new Date());
+  } catch {
+    const d = new Date();
+    const pad = (n: number) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  }
+}
+
+/** Adds the device time zone to a daily-reading API URL. */
+export function withDeviceTimeZone(url: string): string {
+  return `${url}${url.includes('?') ? '&' : '?'}tz=${encodeURIComponent(deviceTimeZone())}`;
 }
 
 export const UI = {

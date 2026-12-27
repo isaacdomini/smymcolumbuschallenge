@@ -8,6 +8,10 @@ const config: CapacitorConfig = {
     PushNotifications: {
       presentationOptions: ["badge", "sound", "alert"],
     },
+    LocalNotifications: {
+      smallIcon: "ic_stat_reading_reminder",
+      iconColor: "#EAB308",
+    },
   },
   server: {
     url: "https://smymgame.tesarsoft.com",

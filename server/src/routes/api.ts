@@ -9,7 +9,7 @@ import { manualLog, getClientIp } from '../middleware/logger.js';
 import { getFeatureFlag } from '../utils/featureFlags.js';
 import { authenticateToken, authenticateOptional } from '../middleware/auth.js';
 import { getCompletedDays, setDayCompleted, getReadingPreferences, updateReadingPreferences, TOTAL_READING_DAYS } from '../services/bibleReadingProgress.js';
-import { getDailyReading } from '../services/dailyReading.js';
+import { getDailyReading, resolveTimeZone } from '../services/dailyReading.js';
 
 const router = Router();
 if (!process.env.JWT_SECRET) {
@@ -255,7 +255,8 @@ router.get('/bible-reading/progress', authenticateToken, async (req: Request, re
       getCompletedDays(userId),
       getReadingPreferences(userId),
     ]);
-    const today = getDailyReading(null);
+    const today = getDailyReading(null, new Date(), resolveTimeZone(req.query.tz));
+    res.set('Cache-Control', 'private, no-cache');
     res.json({
       completedDays,
       totalDays: TOTAL_READING_DAYS,
@@ -335,6 +336,8 @@ router.post('/subscribe', authenticateOptional, async (req: Request, res: Respon
   try {
     const { userId, subscription, token, platform } = req.body;
     const deviceId = cleanDeviceId(req.body.deviceId);
+    // Only an explicit boolean changes whether this device schedules its own reading reminders.
+    const handlesLocalReminders: boolean | null = typeof req.body.handlesLocalReminders === 'boolean' ? req.body.handlesLocalReminders : null;
 
     // Prefer the authenticated user; fall back to body userId for older installed apps.
     const resolvedUserId: string | null = req.user?.id || (typeof userId === 'string' && userId ? userId : null);
@@ -348,7 +351,7 @@ router.post('/subscribe', authenticateOptional, async (req: Request, res: Respon
         return res.status(400).json({ error: 'Invalid subscription' });
       }
       // This is a Web Push subscription
-      await saveSubscription(resolvedUserId, subscription, 'web', deviceId);
+      await saveSubscription(resolvedUserId, subscription, 'web', deviceId, handlesLocalReminders);
       res.status(201).json({ message: 'Web subscription saved successfully', guest: !resolvedUserId });
 
     } else if (token && platform) {
@@ -356,7 +359,7 @@ router.post('/subscribe', authenticateOptional, async (req: Request, res: Respon
         return res.status(400).json({ error: 'Invalid token or platform' });
       }
       // This is a Native Push subscription
-      await saveSubscription(resolvedUserId, token, platform, deviceId);
+      await saveSubscription(resolvedUserId, token, platform, deviceId, handlesLocalReminders);
       res.status(201).json({ message: 'Native subscription saved successfully', guest: !resolvedUserId });
 
     } else {

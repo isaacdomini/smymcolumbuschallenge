@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, Suspense, lazy, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy, useMemo, useRef } from 'react';
 import { Toaster } from 'react-hot-toast';
 import { BannerMessage } from '@/components/BannerMessage';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
@@ -44,6 +44,7 @@ import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { App as CapacitorApp, URLOpenListenerEvent } from '@capacitor/app';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { refreshLocalReadingReminders, registerLocalReminderTapHandler } from './services/localReadingReminders';
 import { Badge } from '@capawesome/capacitor-badge';
 import { IonApp, IonContent, IonRefresher, IonRefresherContent } from '@ionic/react';
 import { RefresherEventDetail } from '@ionic/core';
@@ -333,6 +334,15 @@ const MainContent: React.FC = () => {
       }
     };
 
+    // Local reading reminders (native builds with the plugin): rebuild on open and on resume.
+    refreshLocalReadingReminders().catch(() => { });
+    registerLocalReminderTapHandler((path) => navigateRef.current(path)).catch(() => { });
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener('resume', () => {
+        refreshLocalReadingReminders().catch(() => { });
+      });
+    }
+
     const addResumeListener = () => {
       if (Capacitor.isNativePlatform()) {
         CapacitorApp.addListener('resume', async () => {
@@ -433,6 +443,8 @@ const MainContent: React.FC = () => {
   }, []);
 
 
+  const navigateRef = useRef<(path: string) => void>(() => { });
+
   const navigate = useCallback((path: string, state?: any, options?: { replace?: boolean }) => {
     if (options?.replace) {
       window.history.replaceState(state || {}, '', path);
@@ -441,6 +453,7 @@ const MainContent: React.FC = () => {
     }
     setLocationPath(path);
   }, []);
+  navigateRef.current = navigate;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);

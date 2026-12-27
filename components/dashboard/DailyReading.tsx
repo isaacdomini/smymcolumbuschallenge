@@ -4,7 +4,7 @@ import { apiFetch } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { storage } from '../../utils/storage';
 import {
-  API_BASE_URL, DailyReadingResponse, Lang, UI, formatDate, readStoredLang, todayInPlanZone,
+  API_BASE_URL, DailyReadingResponse, Lang, UI, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
 
@@ -26,7 +26,7 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
   useEffect(() => {
     const refreshIfDayChanged = () => {
       if (document.visibilityState === 'hidden') return;
-      const today = todayInPlanZone();
+      const today = todayOnDevice();
       if (loadedDate.current && loadedDate.current !== today) {
         loadedDate.current = today;
         setReloadKey(k => k + 1);
@@ -48,14 +48,14 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
     let cancelled = false;
     setLoading(true);
     setError(false);
-    apiFetch(`${API_BASE_URL}/daily-reading`)
+    apiFetch(withDeviceTimeZone(`${API_BASE_URL}/daily-reading`))
       .then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
       })
       .then((json: DailyReadingResponse) => {
         if (cancelled) return;
-        loadedDate.current = todayInPlanZone();
+        loadedDate.current = todayOnDevice();
         setData(json);
       })
       .catch(() => { if (!cancelled) setError(true); })

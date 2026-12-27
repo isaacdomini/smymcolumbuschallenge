@@ -106,6 +106,8 @@ const migrations = [
   `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS device_id VARCHAR(64)`,
   `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
   `CREATE INDEX IF NOT EXISTS idx_push_subscriptions_device_id ON push_subscriptions (device_id)`,
+  // Devices that schedule their own local reading reminders (refreshed whenever the app syncs)
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS handles_local_reminders BOOLEAN NOT NULL DEFAULT false`,
 
   // Bible in a Year reading progress per user
   `CREATE TABLE IF NOT EXISTS bible_reading_completions (
