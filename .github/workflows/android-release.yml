@@ -23,12 +23,19 @@ on:
         description: Only build the AAB, don't upload to Google Play
         type: boolean
         default: false
+      skip_assets:
+        description: Upload the build only, skip the store listing text and graphics
+        type: boolean
+        default: false
   push:
+    branches:
+      - feat/native-background-audio
+      - main
     tags:
       - 'v*'
 
 concurrency:
-  group: android-release
+  group: android-release-${{ github.ref }}
   cancel-in-progress: false
 
 permissions:
@@ -36,12 +43,12 @@ permissions:
 
 jobs:
   build:
-    # Needs a self-hosted runner on cdlxs01 with the labels self-hosted, linux, cdlxs01
-    runs-on: [self-hosted, linux, cdlxs01]
+    runs-on: ubuntu-latest
     env:
       PUPPETEER_SKIP_DOWNLOAD: 'true'
       PLAY_TRACK: ${{ inputs.track || 'internal' }}
       PLAY_RELEASE_STATUS: ${{ inputs.release_status || 'completed' }}
+      SKIP_STORE_ASSETS: ${{ inputs.skip_assets == true }}
       ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
       ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
       ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
@@ -58,12 +65,45 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Use the Android SDK from the fastlane container if ANDROID_HOME isn't set
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: '3.3'
+          bundler-cache: true
+          working-directory: android
+
+      - name: Make sure the Android SDK has the platforms and build tools we need
         run: |
-          if [ -z "${ANDROID_HOME:-}" ] && [ -d /opt/android-sdk ]; then
-            echo "ANDROID_HOME=/opt/android-sdk" >> "$GITHUB_ENV"
-            echo "ANDROID_SDK_ROOT=/opt/android-sdk" >> "$GITHUB_ENV"
+          SDK="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=$SDK" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK" >> "$GITHUB_ENV"
+
+          SDKMANAGER="$SDK/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(ls -d "$SDK"/cmdline-tools/*/bin/sdkmanager 2>/dev/null | head -n 1 || true)"
           fi
+          if [ -z "$SDKMANAGER" ] || [ ! -x "$SDKMANAGER" ]; then
+            SDKMANAGER="$(command -v sdkmanager || true)"
+          fi
+
+          # compileSdkVersion is 36, so install that too alongside 35
+          missing=()
+          for pkg in "platforms;android-35" "platforms;android-36" "build-tools;35.0.0"; do
+            [ -d "$SDK/${pkg/;/\/}" ] || missing+=("$pkg")
+          done
+
+          if [ ${#missing[@]} -eq 0 ]; then
+            echo "Android SDK already has platforms 35 and 36 and build-tools 35.0.0"
+            exit 0
+          fi
+
+          if [ -z "$SDKMANAGER" ]; then
+            echo "::error::sdkmanager not found, can't install: ${missing[*]}"
+            exit 1
+          fi
+
+          echo "Installing: ${missing[*]}"
+          yes | "$SDKMANAGER" --sdk_root="$SDK" --licenses > /dev/null || true
+          "$SDKMANAGER" --sdk_root="$SDK" "${missing[@]}"
 
       - run: npm ci
       - run: npm run build
@@ -88,8 +128,30 @@ jobs:
           if [ -n "$PLAY_STORE_JSON_KEY_CONTENT" ]; then
             printf '%s' "$PLAY_STORE_JSON_KEY_CONTENT" > "$RUNNER_TEMP/signing/play-store-key.json"
             echo "PLAY_STORE_JSON_KEY=$RUNNER_TEMP/signing/play-store-key.json" >> "$GITHUB_ENV"
-          else
+          elif [ -f /secrets/play-store-key.json ]; then
             echo "PLAY_STORE_JSON_KEY=/secrets/play-store-key.json" >> "$GITHUB_ENV"
+          fi
+
+      - name: Check signing and Play Store secrets
+        if: ${{ inputs.skip_upload != true }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          PLAY_STORE_JSON_KEY_CONTENT: ${{ secrets.PLAY_STORE_JSON_KEY }}
+        run: |
+          missing=()
+          if [ -z "$ANDROID_KEYSTORE_BASE64" ] && [ ! -f /secrets/upload-keystore.jks ]; then
+            missing+=("ANDROID_KEYSTORE_BASE64")
+          fi
+          if [ -z "$PLAY_STORE_JSON_KEY_CONTENT" ] && [ ! -f /secrets/play-store-key.json ]; then
+            missing+=("PLAY_STORE_JSON_KEY")
+          fi
+          for name in ANDROID_KEYSTORE_PASSWORD ANDROID_KEY_ALIAS ANDROID_KEY_PASSWORD; do
+            [ -n "${!name}" ] || missing+=("$name")
+          done
+
+          if [ ${#missing[@]} -gt 0 ]; then
+            echo "::error::Can't upload to Google Play. Missing GitHub Actions secrets: ${missing[*]}. Add them under Settings -> Secrets and variables -> Actions, or run this workflow with skip_upload to only build the AAB."
+            exit 1
           fi
 
       - name: Set version name from tag
@@ -99,12 +161,12 @@ jobs:
       - name: Build release
         if: ${{ inputs.skip_upload == true }}
         working-directory: android
-        run: fastlane android build_release
+        run: bundle exec fastlane android build_release
 
       - name: Build and upload to Google Play
         if: ${{ inputs.skip_upload != true }}
         working-directory: android
-        run: fastlane android deploy
+        run: bundle exec fastlane android deploy
 
       - name: Upload AAB artifact
         uses: actions/upload-artifact@v4

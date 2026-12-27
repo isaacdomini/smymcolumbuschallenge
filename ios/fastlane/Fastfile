@@ -22,6 +22,16 @@ def asc_api_key
   app_store_connect_api_key(**params)
 end
 
+def skip_store_assets?(options)
+  options[:skip_assets].to_s == "true" || ENV["SKIP_STORE_ASSETS"] == "true"
+end
+
+# Screenshots are optional. Only upload them when some are checked in.
+def app_store_screenshots?
+  dir = File.expand_path("screenshots/en-US", __dir__)
+  Dir.glob(File.join(dir, "*.{png,jpg,jpeg}"), File::FNM_CASEFOLD).any?
+end
+
 # Installs the distribution certificate (IOS_DIST_CERTIFICATE_BASE64 + password)
 # into a temporary keychain and the App Store profile (IOS_PROVISIONING_PROFILE_BASE64).
 # Returns the profile name.
@@ -116,16 +126,40 @@ platform :ios do
     )
   end
 
-  desc "Build and upload to App Store Connect (does not submit for review)"
-  lane :release do
+  desc "Build and upload to App Store Connect with the store listing (does not submit for review)"
+  lane :release do |options|
     api_key = asc_api_key
     build_release_ipa(api_key)
+
+    skip_assets = skip_store_assets?(options)
+    skip_screenshots = skip_assets || !app_store_screenshots?
+
     upload_to_app_store(
       api_key: api_key,
       app_identifier: BUNDLE_ID,
       ipa: "build/App.ipa",
-      skip_metadata: true,
-      skip_screenshots: true,
+      skip_metadata: skip_assets,
+      skip_screenshots: skip_screenshots,
+      overwrite_screenshots: !skip_screenshots,
+      submit_for_review: false,
+      precheck_include_in_app_purchases: false,
+      force: true
+    )
+  end
+
+  desc "Upload App Store metadata and screenshots without uploading a build"
+  lane :upload_assets do |options|
+    api_key = asc_api_key
+    skip_assets = skip_store_assets?(options)
+    skip_screenshots = skip_assets || !app_store_screenshots?
+
+    upload_to_app_store(
+      api_key: api_key,
+      app_identifier: BUNDLE_ID,
+      skip_binary_upload: true,
+      skip_metadata: false,
+      skip_screenshots: skip_screenshots,
+      overwrite_screenshots: !skip_screenshots,
       submit_for_review: false,
       precheck_include_in_app_purchases: false,
       force: true
