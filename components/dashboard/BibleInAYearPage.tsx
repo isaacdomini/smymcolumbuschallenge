@@ -9,6 +9,11 @@ import {
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
 import FloatingAudioControls from './FloatingAudioControls';
+import NativeAudioControls from './NativeAudioControls';
+import {
+  getNativeAudioPosition, isNativeBackgroundAudioAvailable, loadNativeAudio, pauseNativeAudio,
+  playNativeAudio, releaseNativeAudio, seekNativeAudio, setNativeAudioEvents,
+} from '../../services/nativeAudio';
 
 interface BibleInAYearPageProps {
   navigate: (path: string, state?: any) => void;
@@ -279,12 +284,23 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const isPlayingRef = useRef(false);
+  isPlayingRef.current = isPlaying;
   const [hasStartedAudio, setHasStartedAudio] = useState(false);
   const [pausedFromFloating, setPausedFromFloating] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [isFloatingDismissed, setIsFloatingDismissed] = useState(false);
   const audioDay = data?.day ?? null;
+  // Native builds that ship the background audio plugin play through it; web and older
+  // app builds keep the HTML5 <audio> element.
+  const [useNativeAudio, setUseNativeAudio] = useState(isNativeBackgroundAudioAvailable);
+  const useNativeAudioRef = useRef(useNativeAudio);
+  useNativeAudioRef.current = useNativeAudio;
+  const currentTimeRef = useRef(0);
+  currentTimeRef.current = currentTime;
+  const durationRef = useRef(0);
+  durationRef.current = duration;
 
   const onAudioPlay = () => {
     setIsPlaying(true);
@@ -293,6 +309,12 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   };
   const onAudioPause = () => {
     setIsPlaying(false);
+  };
+  // The native player reports pauses from the lock screen / notification too, so keep
+  // the floating controls reachable after any pause once playback has started.
+  const onNativePause = () => {
+    setIsPlaying(false);
+    setPausedFromFloating(true);
   };
   const onAudioEnded = () => {
     setIsPlaying(false);
@@ -314,6 +336,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     setCurrentTime(0);
     setDuration(0);
     setIsFloatingDismissed(false);
+    if (useNativeAudioRef.current) pauseNativeAudio().catch(() => { });
   }, [audioDay, lang]);
 
 
@@ -325,7 +348,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const mediaDay = data?.day ?? null;
 
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    if (useNativeAudio || !('mediaSession' in navigator)) return;
     const session = navigator.mediaSession;
 
     const clearSession = () => {
@@ -393,10 +416,10 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     });
 
     return () => { clearSession(); };
-  }, [mediaActive, mediaTitle, mediaDay, lang]);
+  }, [mediaActive, mediaTitle, mediaDay, lang, useNativeAudio]);
 
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    if (useNativeAudio || !('mediaSession' in navigator)) return;
     const session = navigator.mediaSession;
     if (!mediaActive) {
       try { session.playbackState = 'none'; } catch { }
@@ -415,11 +438,79 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         });
       } catch { }
     }
-  }, [mediaActive, isPlaying, currentTime, duration]);
+  }, [mediaActive, isPlaying, currentTime, duration, useNativeAudio]);
 
   const showFloatingAudio = isPlaying || (hasStartedAudio && pausedFromFloating);
 
+  const nativeTrackUrl = data?.media ? ((lang === 'ml' ? data.media.ml?.audioUrl : data.media.en?.audioUrl) ?? null) : null;
+  const nativeArtist = lang === 'ml' ? 'Fr. Daniel Poovannathil · BIY India' : 'Fr. Mike Schmitz · Ascension';
+
+  // Load the current day's episode into the native player.
+  useEffect(() => {
+    if (!useNativeAudio || !nativeTrackUrl || mediaDay === null) return;
+    let cancelled = false;
+    loadNativeAudio({
+      url: nativeTrackUrl,
+      title: 'Day ' + mediaDay + ' — ' + (mediaTitle || 'Bible in a Year'),
+      artist: nativeArtist,
+      album: 'Selah — Bible in a Year',
+      artworkUrl: window.location.origin + '/icons/icon-512.webp',
+    }).catch(() => {
+      // Plugin missing or failed to start: fall back to the HTML5 player.
+      if (!cancelled) setUseNativeAudio(false);
+    });
+    return () => { cancelled = true; };
+  }, [useNativeAudio, nativeTrackUrl, mediaDay, mediaTitle, nativeArtist]);
+
+  // Keep the page in sync with the native player, including lock screen / notification controls.
+  useEffect(() => {
+    if (!useNativeAudio) return;
+    setNativeAudioEvents({
+      onReady: () => {
+        getNativeAudioPosition().then(pos => { if (pos && pos.duration > 0) setDuration(pos.duration); });
+      },
+      onEnded: () => { onAudioEnded(); setCurrentTime(0); },
+      onStatusChange: (status) => {
+        if (status === 'playing') onAudioPlay();
+        else if (status === 'paused') onNativePause();
+      },
+    });
+    return () => { setNativeAudioEvents({}); };
+  }, [useNativeAudio]);
+
+  // The native player has no timeupdate event, so poll its position while it is loaded.
+  useEffect(() => {
+    if (!useNativeAudio || !nativeTrackUrl) return;
+    let stopped = false;
+    const tick = async () => {
+      const pos = await getNativeAudioPosition();
+      if (stopped || !pos) return;
+      setCurrentTime(pos.currentTime);
+      if (pos.duration > 0) setDuration(pos.duration);
+      // Playback can also be changed from the lock screen / notification, so follow the player.
+      if (pos.isPlaying && !isPlayingRef.current) onAudioPlay();
+      else if (!pos.isPlaying && isPlayingRef.current) onNativePause();
+    };
+    tick();
+    const id = window.setInterval(tick, isPlaying ? 500 : 1500);
+    return () => { stopped = true; window.clearInterval(id); };
+  }, [useNativeAudio, nativeTrackUrl, isPlaying]);
+
+  // Stop native playback when leaving the Bible in a Year page.
+  useEffect(() => () => {
+    if (useNativeAudioRef.current) releaseNativeAudio().catch(() => { });
+  }, []);
+
   const toggleFloatingPlay = () => {
+    if (useNativeAudioRef.current) {
+      if (isPlaying) {
+        setPausedFromFloating(true);
+        pauseNativeAudio().catch(() => { });
+      } else {
+        playNativeAudio().catch(() => { });
+      }
+      return;
+    }
     const el = audioRef.current;
     if (!el) return;
     if (el.paused) {
@@ -430,6 +521,14 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     }
   };
   const seekAudioBy = (seconds: number) => {
+    if (useNativeAudioRef.current) {
+      const base = currentTimeRef.current;
+      const limit = durationRef.current > 0 ? durationRef.current : base + seconds;
+      const next = Math.max(0, Math.min(limit, base + seconds));
+      setCurrentTime(next);
+      seekNativeAudio(next).catch(() => { });
+      return;
+    }
     const el = audioRef.current;
     if (!el) return;
     const next = Math.max(0, Math.min((el.duration || 0) || el.currentTime + seconds, el.currentTime + seconds));
@@ -437,6 +536,11 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     setCurrentTime(el.currentTime);
   };
   const seekAudioTo = (seconds: number) => {
+    if (useNativeAudioRef.current) {
+      setCurrentTime(seconds);
+      seekNativeAudio(seconds).catch(() => { });
+      return;
+    }
     const el = audioRef.current;
     if (!el) return;
     el.currentTime = seconds;
@@ -511,24 +615,35 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
           {lang === 'en' && data.media.en && (
             <div className="space-y-4">
-              <audio
-                ref={audioRef}
-                key={`en-audio-${data.day}`}
-                controls
-                preload="none"
-                className="w-full"
-                src={data.media.en.audioUrl}
-                onPlay={onAudioPlay}
-                onPlaying={onAudioPlay}
-                onPause={onAudioPause}
-                onEnded={onAudioEnded}
-                onTimeUpdate={onAudioTime}
-                onLoadedMetadata={onAudioTime}
-                onDurationChange={onAudioTime}
-                onError={onAudioEnded}
-              >
-                Your browser does not support audio playback.
-              </audio>
+              {useNativeAudio ? (
+                <NativeAudioControls
+                  isPlaying={isPlaying}
+                  currentTime={currentTime}
+                  duration={duration}
+                  onTogglePlay={toggleFloatingPlay}
+                  onSeekBy={seekAudioBy}
+                  onSeekTo={seekAudioTo}
+                />
+              ) : (
+                <audio
+                  ref={audioRef}
+                  key={`en-audio-${data.day}`}
+                  controls
+                  preload="none"
+                  className="w-full"
+                  src={data.media.en.audioUrl}
+                  onPlay={onAudioPlay}
+                  onPlaying={onAudioPlay}
+                  onPause={onAudioPause}
+                  onEnded={onAudioEnded}
+                  onTimeUpdate={onAudioTime}
+                  onLoadedMetadata={onAudioTime}
+                  onDurationChange={onAudioTime}
+                  onError={onAudioEnded}
+                >
+                  Your browser does not support audio playback.
+                </audio>
+              )}
               <a
                 href={data.media.en.youtubeUrl}
                 target="_blank"
@@ -548,24 +663,35 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
           {lang === 'ml' && data.media.ml && (
             <div className="space-y-4">
-              <audio
-                ref={audioRef}
-                key={`ml-audio-${data.day}`}
-                controls
-                preload="none"
-                className="w-full"
-                src={data.media.ml.audioUrl}
-                onPlay={onAudioPlay}
-                onPlaying={onAudioPlay}
-                onPause={onAudioPause}
-                onEnded={onAudioEnded}
-                onTimeUpdate={onAudioTime}
-                onLoadedMetadata={onAudioTime}
-                onDurationChange={onAudioTime}
-                onError={onAudioEnded}
-              >
-                Your browser does not support audio playback.
-              </audio>
+              {useNativeAudio ? (
+                <NativeAudioControls
+                  isPlaying={isPlaying}
+                  currentTime={currentTime}
+                  duration={duration}
+                  onTogglePlay={toggleFloatingPlay}
+                  onSeekBy={seekAudioBy}
+                  onSeekTo={seekAudioTo}
+                />
+              ) : (
+                <audio
+                  ref={audioRef}
+                  key={`ml-audio-${data.day}`}
+                  controls
+                  preload="none"
+                  className="w-full"
+                  src={data.media.ml.audioUrl}
+                  onPlay={onAudioPlay}
+                  onPlaying={onAudioPlay}
+                  onPause={onAudioPause}
+                  onEnded={onAudioEnded}
+                  onTimeUpdate={onAudioTime}
+                  onLoadedMetadata={onAudioTime}
+                  onDurationChange={onAudioTime}
+                  onError={onAudioEnded}
+                >
+                  Your browser does not support audio playback.
+                </audio>
+              )}
               <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ paddingTop: '56.25%' }}>
                 <iframe
                   key={`ml-video-${data.day}`}

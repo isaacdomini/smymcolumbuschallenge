@@ -20,7 +20,8 @@
     "resend-verification": "node server/dist/scripts/resend-verification.js",
     "send-reminders": "node server/dist/scripts/send-reminders.js",
     "generate-vapid": "node -e \"console.log(require('web-push').generateVAPIDKeys())\"",
-    "recalculate-scores": "npx tsx server/src/scripts/recalculate_scores.ts"
+    "recalculate-scores": "npx tsx server/src/scripts/recalculate_scores.ts",
+    "postinstall": "patch-package"
   },
   "dependencies": {
     "@capacitor/android": "^7.4.4",
@@ -32,6 +33,7 @@
     "@capacitor/status-bar": "7.0.5",
     "@capawesome/capacitor-badge": "^7.0.1",
     "@ionic/react": "^8.7.9",
+    "@mediagrid/capacitor-native-audio": "2.3.2",
     "@simplewebauthn/browser": "^13.3.0",
     "@simplewebauthn/server": "^13.3.0",
     "@types/jsonwebtoken": "^9.0.10",
@@ -68,6 +70,7 @@
     "@types/web-push": "^3.6.3",
     "@vitejs/plugin-react": "^5.0.0",
     "autoprefixer": "^10.4.19",
+    "patch-package": "^8.0.1",
     "postcss": "^8.4.38",
     "puppeteer": "^24.32.0",
     "tailwindcss": "^3.4.3",

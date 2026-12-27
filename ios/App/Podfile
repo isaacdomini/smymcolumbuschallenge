@@ -16,6 +16,7 @@ def capacitor_pods
   pod 'CapacitorPushNotifications', :path => '../../node_modules/@capacitor/push-notifications'
   pod 'CapacitorStatusBar', :path => '../../node_modules/@capacitor/status-bar'
   pod 'CapawesomeCapacitorBadge', :path => '../../node_modules/@capawesome/capacitor-badge'
+  pod 'MediagridCapacitorNativeAudio', :path => '../../node_modules/@mediagrid/capacitor-native-audio'
 end
 
 target 'App' do
