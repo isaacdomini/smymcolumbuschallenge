@@ -20,13 +20,10 @@ on:
         default: false
   push:
     branches:
-      - feat/native-background-audio
       - main
-    tags:
-      - 'v*'
 
 concurrency:
-  group: ios-release-${{ github.ref }}
+  group: ios-release
   cancel-in-progress: false
 
 permissions:
@@ -79,23 +76,20 @@ jobs:
             exit 1
           fi
 
-      - name: Set marketing version from tag
-        if: startsWith(github.ref, 'refs/tags/v')
-        run: echo "IOS_VERSION_NAME=${GITHUB_REF_NAME#v}" >> "$GITHUB_ENV"
-
+      # Store publishing only happens from main. Manual runs on other branches just build the IPA.
       - name: Build release
-        if: ${{ inputs.skip_upload == true }}
+        if: ${{ github.ref != 'refs/heads/main' || inputs.skip_upload == true }}
         working-directory: ios
         run: bundle exec fastlane ios build_release
 
       - name: Upload to TestFlight
-        if: ${{ inputs.skip_upload != true && inputs.destination == 'testflight' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.skip_upload != true && inputs.destination == 'testflight' }}
         working-directory: ios
         run: bundle exec fastlane ios beta
 
-      # Pushes (inputs.destination is empty) and manual runs with the default go to App Store Connect
+      # Pushes to main (inputs.destination is empty) and manual runs on main with the default go to App Store Connect
       - name: Upload to App Store Connect
-        if: ${{ inputs.skip_upload != true && inputs.destination != 'testflight' }}
+        if: ${{ github.ref == 'refs/heads/main' && inputs.skip_upload != true && inputs.destination != 'testflight' }}
         working-directory: ios
         run: bundle exec fastlane ios release
 

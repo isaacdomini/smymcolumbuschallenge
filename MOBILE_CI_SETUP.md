@@ -3,14 +3,16 @@
 Android builds run on GitHub-hosted `ubuntu-latest` runners.
 iOS builds run on GitHub-hosted `macos-latest` runners.
 
-Both workflows run automatically on every push to `feat/native-background-audio` or `main`,
-on tags like `v2.0.1`, and manually from the Actions tab
+Store publishing only happens from `main`. Both workflows run automatically on every push
+to `main`, and can also be started manually from the Actions tab
 (**Android release** / **iOS release** -> *Run workflow*).
-Runs are grouped per branch or tag (`android-release-<ref>` / `ios-release-<ref>`), and a
-running build is never cancelled by a newer push.
-On a tag push the version name is taken from the tag (`v2.0.1` -> `2.0.1`).
+A manual run on any other branch only builds the app (AAB / IPA) and uploads it as a
+workflow artifact; it never uploads to Google Play, TestFlight or App Store Connect.
+Runs of each workflow share one concurrency group (`android-release` / `ios-release`), so
+two releases never publish to the same store at the same time, and a running build is
+never cancelled by a newer push.
 
-A push uploads the build together with the store listing:
+A push to `main` uploads the build together with the store listing:
 - Android: the signed AAB goes to the Google Play `internal` track, along with the listing text, icon and feature graphic from `android/fastlane/metadata/android/`.
 - iOS: the signed IPA goes to App Store Connect, along with the metadata from `ios/fastlane/metadata/`. Nothing is submitted for Apple review (`submit_for_review: false`).
 
@@ -95,7 +97,7 @@ bundle exec fastlane android bump_version_code
 | `skip_upload` | build the IPA only | `false` |
 | `skip_assets` | upload the build without App Store metadata and screenshots | `false` |
 
-Pushes have no `destination` input, so they upload to App Store Connect with the store listing and don't submit for review.
+Pushes to `main` have no `destination` input, so they upload to App Store Connect with the store listing and don't submit for review.
 
 ### GitHub secrets
 | Secret | Purpose |
