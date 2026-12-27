@@ -41,7 +41,7 @@ const getTransporter = () => {
   return transporter;
 };
 
-interface MailMessage {
+export interface MailMessage {
   to: string;
   subject: string;
   html: string;
@@ -81,14 +81,78 @@ const sendWithResend = async (apiKey: string, message: MailMessage) => {
   return data?.id as string | undefined;
 };
 
-// Uses Resend when RESEND_API_KEY is set, otherwise falls back to SMTP.
-const sendMail = async (message: MailMessage) => {
-  const apiKey = process.env.RESEND_API_KEY?.trim();
-  if (apiKey) {
-    const id = await sendWithResend(apiKey, message);
-    console.log(`Sent "${message.subject}" to ${message.to} via Resend${id ? ` (id ${id})` : ''}`);
+let sendPulseTransporter: nodemailer.Transporter | null = null;
+
+const isSendPulseConfigured = () =>
+  Boolean(process.env.SENDPULSE_SMTP_USER?.trim() && process.env.SENDPULSE_SMTP_PASS?.trim());
+
+// Cached SendPulse SMTP transport, created on first use.
+const getSendPulseTransporter = () => {
+  if (!sendPulseTransporter) {
+    const port = parseInt(process.env.SENDPULSE_SMTP_PORT?.trim() || '465', 10);
+    sendPulseTransporter = nodemailer.createTransport({
+      host: process.env.SENDPULSE_SMTP_HOST?.trim() || 'smtp-pulse.com',
+      port,
+      secure: port === 465,
+      auth: {
+        user: process.env.SENDPULSE_SMTP_USER?.trim(),
+        pass: process.env.SENDPULSE_SMTP_PASS?.trim(),
+      },
+      connectionTimeout: 15000,
+      greetingTimeout: 15000,
+      socketTimeout: 15000,
+    });
+  }
+  return sendPulseTransporter;
+};
+
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+// Sends through SendPulse SMTP from the same EMAIL_FROM address.
+// Exported so a SendPulse test email can be sent without going through Resend.
+export const sendEmailViaSendPulse = async (message: MailMessage) => {
+  if (!isSendPulseConfigured()) {
+    throw new Error('SendPulse SMTP is not configured (set SENDPULSE_SMTP_USER and SENDPULSE_SMTP_PASS)');
+  }
+  const info = await getSendPulseTransporter().sendMail({ from: getEmailFrom(), ...message });
+  console.log(`Sent "${message.subject}" to ${message.to} via SendPulse${info?.messageId ? ` (id ${info.messageId})` : ''}`);
+  return info;
+};
+
+// Resend is the primary sender. If it fails and SendPulse is configured, the
+// email is retried through SendPulse SMTP. With no Resend key, SendPulse is used
+// directly when configured, otherwise the generic EMAIL_HOST SMTP settings.
+// Set EMAIL_PROVIDER_OVERRIDE=sendpulse to force SendPulse (for testing).
+export const sendMail = async (message: MailMessage) => {
+  const override = process.env.EMAIL_PROVIDER_OVERRIDE?.trim().toLowerCase();
+  if (override === 'sendpulse') {
+    await sendEmailViaSendPulse(message);
     return;
   }
+
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (apiKey) {
+    try {
+      const id = await sendWithResend(apiKey, message);
+      console.log(`Sent "${message.subject}" to ${message.to} via Resend${id ? ` (id ${id})` : ''}`);
+      return;
+    } catch (resendError) {
+      if (!isSendPulseConfigured()) throw resendError;
+      console.error(`Resend failed to send "${message.subject}" to ${message.to}: ${errorMessage(resendError)}. Falling back to SendPulse SMTP.`);
+      try {
+        await sendEmailViaSendPulse(message);
+        return;
+      } catch (sendPulseError) {
+        throw new Error(`Email send failed with both providers. Resend: ${errorMessage(resendError)}. SendPulse: ${errorMessage(sendPulseError)}`);
+      }
+    }
+  }
+
+  if (isSendPulseConfigured()) {
+    await sendEmailViaSendPulse(message);
+    return;
+  }
+
   await getTransporter().sendMail({ from: getEmailFrom(), ...message });
 };
 
