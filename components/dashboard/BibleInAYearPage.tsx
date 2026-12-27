@@ -406,8 +406,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         artist: lang === 'ml' ? 'Fr. Daniel Poovannathil · BIY India' : 'Fr. Mike Schmitz · Ascension',
         album: 'Selah — Bible in a Year',
         artwork: [
-          { src: `${origin}/icons/icon-192.webp`, sizes: '192x192', type: 'image/png' },
-          { src: `${origin}/icons/icon-512.webp`, sizes: '512x512', type: 'image/png' },
+          { src: `${origin}/icons/icon-192.webp`, sizes: '192x192', type: 'image/webp' },
+          { src: `${origin}/icons/icon-512.webp`, sizes: '512x512', type: 'image/webp' },
         ],
       });
     } catch { }

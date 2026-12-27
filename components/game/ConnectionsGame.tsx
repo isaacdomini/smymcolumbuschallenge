@@ -272,7 +272,7 @@ const ConnectionsGame: React.FC<ConnectionsGameProps> = ({ gameId, gameData, sub
   // Define colors for groups based on index to make them visually distinct
   const GROUP_COLORS = [
     'bg-green-700',
-    'bg-yellow-600',
+    'bg-[#ca8a04]',
     'bg-blue-700',
     'bg-purple-700'
   ];

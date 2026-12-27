@@ -1,0 +1,16 @@
+{
+  "applinks": {
+    "apps": [],
+    "details": [
+      {
+        "appID": "9U7QNFPALD.com.tesarsoft.smym.biblegames",
+        "paths": [ "*" ]
+      }
+    ]
+  },
+  "webcredentials": {
+    "apps": [
+      "9U7QNFPALD.com.tesarsoft.smym.biblegames"
+    ]
+  }
+}

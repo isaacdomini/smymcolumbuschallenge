@@ -567,10 +567,10 @@ router.get('/verify-email', async (req: Request, res: Response) => {
               extend: {
                 colors: {
                   gray: {
-                    900: '#111827',
-                    800: '#1f2937',
-                    700: '#374151',
-                    100: '#f3f4f6',
+                    900: '#20272E',
+                    800: '#2B343D',
+                    700: '#3E4852',
+                    100: '#F6F1E8',
                   }
                 }
               }
@@ -645,7 +645,7 @@ router.get('/verify-email', async (req: Request, res: Response) => {
             theme: {
               extend: {
                 colors: {
-                  gray: { 900: '#111827', 800: '#1f2937', 700: '#374151', 100: '#f3f4f6' }
+                  gray: { 900: '#20272E', 800: '#2B343D', 700: '#3E4852', 100: '#F6F1E8' }
                 }
               }
             }
@@ -694,17 +694,17 @@ router.get('/reset-password', async (req: Request, res: Response) => {
             extend: {
               colors: {
                 gray: {
-                  900: '#111827',
-                  800: '#1f2937',
-                  700: '#374151',
-                  600: '#4b5563',
-                  400: '#9ca3af',
-                  300: '#d1d5db',
-                  100: '#f3f4f6',
+                  900: '#20272E',
+                  800: '#2B343D',
+                  700: '#3E4852',
+                  600: '#646C74',
+                  400: '#B3ABA0',
+                  300: '#D4CCC0',
+                  100: '#F6F1E8',
                 },
                 yellow: {
-                  400: '#facc15',
-                  500: '#eab308',
+                  400: '#F0B35E',
+                  500: '#E9A24A',
                 }
               }
             }
@@ -883,7 +883,7 @@ router.get('/reset-password', async (req: Request, res: Response) => {
             theme: {
               extend: {
                 colors: {
-                  gray: { 900: '#111827', 800: '#1f2937', 700: '#374151', 100: '#f3f4f6' }
+                  gray: { 900: '#20272E', 800: '#2B343D', 700: '#3E4852', 100: '#F6F1E8' }
                 }
               }
             }
@@ -929,17 +929,17 @@ router.post('/reset-password', async (req: Request, res: Response) => {
               extend: {
                 colors: {
                   gray: {
-                    900: '#111827',
-                    800: '#1f2937',
-                    700: '#374151',
-                    600: '#4b5563',
-                    400: '#9ca3af',
-                    300: '#d1d5db',
-                    100: '#f3f4f6',
+                    900: '#20272E',
+                    800: '#2B343D',
+                    700: '#3E4852',
+                    600: '#646C74',
+                    400: '#B3ABA0',
+                    300: '#D4CCC0',
+                    100: '#F6F1E8',
                   },
                   yellow: {
-                    400: '#facc15',
-                    500: '#eab308',
+                    400: '#F0B35E',
+                    500: '#E9A24A',
                   }
                 }
               }
@@ -982,7 +982,7 @@ router.post('/reset-password', async (req: Request, res: Response) => {
             theme: {
               extend: {
                 colors: {
-                  gray: { 900: '#111827', 800: '#1f2937', 700: '#374151', 100: '#f3f4f6' }
+                  gray: { 900: '#20272E', 800: '#2B343D', 700: '#3E4852', 100: '#F6F1E8' }
                 }
               }
             }

@@ -34,7 +34,7 @@ const GameInstructionsModal: React.FC<GameInstructionsModalProps> = ({ gameType,
 
         <div className="flex gap-2 mb-2">
           <div className="w-10 h-10 border-2 border-gray-600 flex items-center justify-center font-bold">P</div>
-          <div className="w-10 h-10 bg-yellow-500 border-2 border-yellow-500 flex items-center justify-center font-bold text-black">I</div>
+          <div className="w-10 h-10 bg-[#eab308] border-2 border-[#eab308] flex items-center justify-center font-bold text-black">I</div>
           <div className="w-10 h-10 border-2 border-gray-600 flex items-center justify-center font-bold">L</div>
           <div className="w-10 h-10 border-2 border-gray-600 flex items-center justify-center font-bold">O</div>
           <div className="w-10 h-10 border-2 border-gray-600 flex items-center justify-center font-bold">T</div>
@@ -73,7 +73,7 @@ const GameInstructionsModal: React.FC<GameInstructionsModalProps> = ({ gameType,
             <div key={i} className="bg-green-800 text-xs p-1 rounded text-center flex items-center justify-center h-8">{w}</div>
           ))}
           {['ANT', 'DRILL', 'ISLAND', 'OPAL'].map((w, i) => (
-            <div key={i} className="bg-yellow-600 text-xs p-1 rounded text-center flex items-center justify-center h-8">{w}</div>
+            <div key={i} className="bg-[#ca8a04] text-xs p-1 rounded text-center flex items-center justify-center h-8">{w}</div>
           ))}
         </div>
       </div>

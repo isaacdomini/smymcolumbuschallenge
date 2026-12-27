@@ -1,0 +1,36 @@
+{
+	"appId": "com.tesarsoft.smym.biblegames",
+	"appName": "Selah",
+	"webDir": "dist",
+	"plugins": {
+		"PushNotifications": {
+			"presentationOptions": [
+				"badge",
+				"sound",
+				"alert"
+			]
+		},
+		"LocalNotifications": {
+			"smallIcon": "ic_stat_reading_reminder",
+			"iconColor": "#D88424"
+		}
+	},
+	"server": {
+		"url": "https://smymgame.tesarsoft.com",
+		"allowNavigation": [
+			"youth.columbuschurch.org",
+			"*.youth.columbuschurch.org",
+			"smymgame.tesarsoft.com",
+			"*.smymgame.tesarsoft.com"
+		]
+	},
+	"packageClassList": [
+		"AppPlugin",
+		"LocalNotificationsPlugin",
+		"PreferencesPlugin",
+		"PushNotificationsPlugin",
+		"StatusBarPlugin",
+		"BadgePlugin",
+		"AudioPlayerPlugin"
+	]
+}

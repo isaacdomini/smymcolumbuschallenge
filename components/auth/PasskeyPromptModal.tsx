@@ -106,7 +106,7 @@ const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ onDismiss }) =>
       {/* Sheet / card */}
       <div
         className="w-full max-w-sm rounded-2xl border border-white/10 overflow-hidden"
-        style={{ background: 'linear-gradient(135deg,#1c1f2e 0%,#12141f 100%)' }}
+        style={{ background: 'linear-gradient(135deg,#2B343D 0%,#20272E 100%)' }}
       >
         {done ? (
           /* Success state */
@@ -123,7 +123,7 @@ const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ onDismiss }) =>
             <button
               onClick={onDismiss}
               className="w-full py-3 rounded-xl font-bold text-gray-900 transition-all"
-              style={{ background: 'linear-gradient(90deg,#f59e0b,#fbbf24)' }}
+              style={{ background: 'linear-gradient(90deg,#D88424,#F0B35E)' }}
             >
               Got it
             </button>
@@ -134,7 +134,7 @@ const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ onDismiss }) =>
             {/* Gradient header */}
             <div
               className="p-6 text-center"
-              style={{ background: 'linear-gradient(135deg,rgba(245,158,11,0.15),rgba(251,191,36,0.08))' }}
+              style={{ background: 'linear-gradient(135deg,rgba(216,132,36,0.15),rgba(240,179,94,0.08))' }}
             >
               {/* Passkey icon */}
               <div className="w-16 h-16 mx-auto mb-4 rounded-2xl bg-yellow-500/20 flex items-center justify-center">
@@ -175,7 +175,7 @@ const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ onDismiss }) =>
                 onClick={handleSetup}
                 disabled={isLoading}
                 className="w-full py-3.5 rounded-xl font-bold text-gray-900 transition-all transform active:scale-[0.98] disabled:opacity-60"
-                style={{ background: 'linear-gradient(90deg,#f59e0b,#fbbf24)' }}
+                style={{ background: 'linear-gradient(90deg,#D88424,#F0B35E)' }}
               >
                 {isLoading ? (
                   <span className="flex items-center justify-center gap-2">

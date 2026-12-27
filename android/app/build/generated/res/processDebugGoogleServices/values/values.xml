@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="gcm_defaultSenderId" translatable="false">367245189584</string>
+    <string name="google_api_key" translatable="false">AIzaSyDJK6uG1v25EfZQ-Vs5qGtI-UL98OVnFDc</string>
+    <string name="google_app_id" translatable="false">1:367245189584:android:0424675c99dc253135d9d5</string>
+    <string name="google_crash_reporting_api_key" translatable="false">AIzaSyDJK6uG1v25EfZQ-Vs5qGtI-UL98OVnFDc</string>
+    <string name="google_storage_bucket" translatable="false">smym-christian-games.firebasestorage.app</string>
+    <string name="project_id" translatable="false">smym-christian-games</string>
+</resources>

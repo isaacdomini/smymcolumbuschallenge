@@ -62,9 +62,9 @@ export const UPGRADE_PAGE_HTML = `<!DOCTYPE html>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <meta name="theme-color" content="#111827" />
+  <meta name="theme-color" content="#20272E" />
   <meta name="robots" content="noindex" />
-  <title>Update Required - Selah - Daily Bible Challenges</title>
+  <title>Update Required - Selah — Daily Christian Challenges</title>
   <style>
     :root { color-scheme: dark; }
     * { box-sizing: border-box; }
@@ -76,7 +76,7 @@ export const UPGRADE_PAGE_HTML = `<!DOCTYPE html>
       align-items: center;
       justify-content: center;
       padding: calc(24px + env(safe-area-inset-top)) 20px calc(24px + env(safe-area-inset-bottom));
-      background: #111827;
+      background: #20272E;
       color: #f3f4f6;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
       -webkit-font-smoothing: antialiased;
@@ -84,8 +84,8 @@ export const UPGRADE_PAGE_HTML = `<!DOCTYPE html>
     .card {
       width: 100%;
       max-width: 440px;
-      background: #1f2937;
-      border: 1px solid #374151;
+      background: #2B343D;
+      border: 1px solid #3E4852;
       border-radius: 20px;
       padding: 32px 24px;
       text-align: center;
@@ -96,8 +96,8 @@ export const UPGRADE_PAGE_HTML = `<!DOCTYPE html>
       height: 72px;
       margin: 0 auto 20px;
       border-radius: 18px;
-      background: #facc15;
-      color: #111827;
+      background: #FFFCF5;
+      object-fit: cover;
       display: flex;
       align-items: center;
       justify-content: center;
@@ -109,11 +109,11 @@ export const UPGRADE_PAGE_HTML = `<!DOCTYPE html>
       font-size: 14px;
       letter-spacing: 0.12em;
       text-transform: uppercase;
-      color: #facc15;
+      color: #E9A24A;
       font-weight: 700;
     }
     h1 { margin: 0 0 14px; font-size: 26px; line-height: 1.2; color: #ffffff; }
-    p { margin: 0 0 12px; font-size: 16px; line-height: 1.5; color: #d1d5db; }
+    p { margin: 0 0 12px; font-size: 16px; line-height: 1.5; color: #D4CCC0; }
     .buttons { display: flex; flex-direction: column; gap: 12px; margin-top: 24px; }
     .btn {
       display: flex;
@@ -125,15 +125,15 @@ export const UPGRADE_PAGE_HTML = `<!DOCTYPE html>
       font-size: 17px;
       font-weight: 700;
       text-decoration: none;
-      border: 2px solid #4b5563;
-      background: #374151;
+      border: 2px solid #646C74;
+      background: #3E4852;
       color: #f9fafb;
       transition: transform 0.15s ease;
     }
     .btn:active { transform: scale(0.98); }
-    .btn.primary { background: #facc15; border-color: #facc15; color: #111827; }
+    .btn.primary { background: #E9A24A; border-color: #E9A24A; color: #20272E; }
     .btn svg { width: 22px; height: 22px; flex: none; fill: currentColor; }
-    .hint { margin-top: 18px; font-size: 14px; color: #9ca3af; }
+    .hint { margin-top: 18px; font-size: 14px; color: #B3ABA0; }
     @media (min-width: 640px) {
       .card { padding: 40px 36px; }
       h1 { font-size: 30px; }
@@ -144,8 +144,8 @@ export const UPGRADE_PAGE_HTML = `<!DOCTYPE html>
 </head>
 <body>
   <main class="card">
-    <div class="icon" aria-hidden="true">S</div>
-    <p class="brand">Selah - Daily Bible Challenges</p>
+    <img class="icon" src="/icons/apple-touch-icon.png" alt="" />
+    <p class="brand">Selah — Daily Christian Challenges</p>
     <h1>This version is no longer supported</h1>
     <p>This version of Selah and this address have been retired. Please update to the latest version to keep playing.</p>
     <div class="buttons" id="buttons">

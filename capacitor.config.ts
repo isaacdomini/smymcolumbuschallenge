@@ -2,7 +2,7 @@ import { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'com.tesarsoft.smym.biblegames',
-  appName: 'Selah - Daily Bible Challenges',
+  appName: 'Selah',
   webDir: 'dist',
   plugins: {
     PushNotifications: {
@@ -10,7 +10,7 @@ const config: CapacitorConfig = {
     },
     LocalNotifications: {
       smallIcon: "ic_stat_reading_reminder",
-      iconColor: "#EAB308",
+      iconColor: "#D88424",
     },
   },
   server: {

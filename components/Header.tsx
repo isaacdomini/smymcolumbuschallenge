@@ -73,9 +73,9 @@ const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate })
                         onClick={() => { navigate('/'); onLogoClick?.(); }}
                         className="flex items-center space-x-3 cursor-pointer group"
                     >
-                        <span className="transition-opacity group-hover:opacity-80">{ICONS.smymLogo}</span>
+                        <img src="/icons/selah-mark.png" alt="" width={40} height={40} className="h-10 w-10 rounded-xl transition-opacity group-hover:opacity-80" />
                         <div>
-                            <h1 className="text-lg md:text-xl font-bold text-yellow-400 group-hover:text-yellow-300 transition-colors">Selah</h1>
+                            <h1 className="text-lg md:text-xl font-bold text-yellow-300 group-hover:text-yellow-200 transition-colors">Selah</h1>
                             {challengeName && <p className="text-xs text-gray-400 hidden sm:block">{challengeName}</p>}
                         </div>
                     </div>
