@@ -310,12 +310,17 @@ async function sendFirebasePush(tokens: string[], payload: { title: string, body
             }
 
             if (tokensToDelete.length > 0) {
-                await pool.query('DELETE FROM push_subscriptions WHERE device_token = ANY($1::text[]) AND platform = $2', [tokensToDelete, 'android']);
+                try {
+                    await pool.query('DELETE FROM push_subscriptions WHERE device_token = ANY($1::text[]) AND platform = $2', [tokensToDelete, 'android']);
+                } catch (cleanupError) {
+                    console.error('Failed to delete invalid FCM tokens:', cleanupError);
+                }
             }
         }
     } catch (error) {
         console.error('Error sending FCM notifications:', error);
-        outcome.retryableFailures += tokens.length;
+        const accounted = outcome.delivered + outcome.permanentFailures + outcome.retryableFailures;
+        outcome.retryableFailures += Math.max(0, tokens.length - accounted);
     }
     return outcome;
 }
@@ -373,12 +378,17 @@ async function sendApplePush(tokens: string[], payload: { title: string, body: s
             }
 
             if (tokensToDelete.length > 0) {
-                await pool.query('DELETE FROM push_subscriptions WHERE device_token = ANY($1::text[]) AND platform = $2', [tokensToDelete, 'ios']);
+                try {
+                    await pool.query('DELETE FROM push_subscriptions WHERE device_token = ANY($1::text[]) AND platform = $2', [tokensToDelete, 'ios']);
+                } catch (cleanupError) {
+                    console.error('Failed to delete invalid APNs tokens:', cleanupError);
+                }
             }
         }
     } catch (error) {
         console.error('Error sending APN notifications:', error);
-        outcome.retryableFailures += tokens.length;
+        const accounted = outcome.delivered + outcome.permanentFailures + outcome.retryableFailures;
+        outcome.retryableFailures += Math.max(0, tokens.length - accounted);
     }
     return outcome;
 }

@@ -304,11 +304,15 @@ router.post('/authenticate-verify', async (req: Request, res: Response) => {
       return res.status(400).json({ error: 'Authentication verification failed' });
     }
 
-    // Update counter to prevent replay attacks
-    await pool.query(
-      'UPDATE passkey_credentials SET counter = $1 WHERE id = $2',
-      [verification.authenticationInfo.newCounter, credentialId]
+    // Update counter only if it is still the value we verified against.
+    // Authenticators that always report 0 (for example platform passkeys) still match counter = 0.
+    const counterUpdate = await pool.query(
+      'UPDATE passkey_credentials SET counter = $1 WHERE id = $2 AND counter = $3',
+      [verification.authenticationInfo.newCounter, credentialId, Number(credRow.counter)]
     );
+    if (counterUpdate.rowCount !== 1) {
+      return res.status(409).json({ error: 'Passkey assertion is stale. Please try again.' });
+    }
 
     // Fetch full user data (groups etc)
     const userResult = await pool.query(
@@ -345,20 +349,16 @@ router.post('/authenticate-verify', async (req: Request, res: Response) => {
 
 // ============================================================
 // CHECK — Does user have passkeys?
-// GET /api/passkey/has-passkey?email=...
+// GET /api/passkey/has-passkey (logged-in user)
 // ============================================================
-router.get('/has-passkey', async (req: Request, res: Response) => {
+router.get('/has-passkey', authenticateToken, async (req: Request, res: Response) => {
   try {
-    const { email } = req.query;
-    if (!email || typeof email !== 'string') {
-      return res.status(400).json({ error: 'email is required' });
-    }
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
 
     const result = await pool.query(
-      `SELECT COUNT(*) as count FROM passkey_credentials pc
-       JOIN users u ON u.id = pc.user_id
-       WHERE u.email = $1`,
-      [email]
+      'SELECT COUNT(*) as count FROM passkey_credentials WHERE user_id = $1',
+      [userId]
     );
 
     res.json({ hasPasskey: parseInt(result.rows[0].count) > 0 });

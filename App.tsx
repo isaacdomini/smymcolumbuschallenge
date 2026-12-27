@@ -433,8 +433,12 @@ const MainContent: React.FC = () => {
   }, []);
 
 
-  const navigate = useCallback((path: string, state?: any) => {
-    window.history.pushState(state || {}, '', path);
+  const navigate = useCallback((path: string, state?: any, options?: { replace?: boolean }) => {
+    if (options?.replace) {
+      window.history.replaceState(state || {}, '', path);
+    } else {
+      window.history.pushState(state || {}, '', path);
+    }
     setLocationPath(path);
   }, []);
 
@@ -587,7 +591,7 @@ const MainContent: React.FC = () => {
       return <DeleteAccount onBack={() => navigate('/')} />;
     }
     if (locationPath.startsWith('/profile')) {
-      return <Profile onBack={() => navigate('/')} />;
+      return <Profile onBack={() => navigate('/')} locationPath={locationPath} />;
     }
     if (locationPath.startsWith('/message-viewer')) {
       return <LongTextPage navigate={navigate} />;

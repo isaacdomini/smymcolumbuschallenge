@@ -809,7 +809,7 @@ router.post('/notifications/send', async (req: Request, res: Response) => {
             userIds = result.rows.map((r: any) => r.user_id);
 
             if (userIds!.length === 0) {
-                return res.status(200).json({ message: 'No users found in selected groups', sent: 0, audience });
+                return res.status(200).json({ message: 'No users found in selected groups', sent: 0, audience, recipients: 0, devices: 0, targeted: 0, delivered: 0, failed: 0 });
             }
         }
 

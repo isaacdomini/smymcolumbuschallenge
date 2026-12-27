@@ -132,8 +132,6 @@ const migrations = [
     slot VARCHAR(20) NOT NULL,
     sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS idx_reading_reminder_dispatches_unique ON reading_reminder_dispatches ((COALESCE(user_id, '__guest__')), reading_date, slot)`,
-
   // Guest reminders are claimed per guest subscription so one guest's success doesn't block retrying another.
   // Existing guest rows keep recipient_key NULL and still mean "all guests for that day".
   `ALTER TABLE reading_reminder_dispatches ADD COLUMN IF NOT EXISTS recipient_key TEXT`,

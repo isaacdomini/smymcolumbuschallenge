@@ -11,7 +11,7 @@ import ShareAppButton from './ShareAppButton';
 import FloatingAudioControls from './FloatingAudioControls';
 
 interface BibleInAYearPageProps {
-  navigate: (path: string, state?: any) => void;
+  navigate: (path: string, state?: any, options?: { replace?: boolean }) => void;
   /** Current app route (including search), so pushState navigations update the displayed day. */
   locationPath?: string;
 }
@@ -106,7 +106,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       if (wasViewingToday) {
         setDay(null);
         if (window.location.pathname !== '/bible-in-a-year' || window.location.search) {
-          window.history.replaceState({}, '', '/bible-in-a-year');
+          navigate('/bible-in-a-year', undefined, { replace: true });
         }
       }
       setReloadKey(k => k + 1);
@@ -168,8 +168,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     if (!data) return;
     const clamped = Math.max(1, Math.min(data.total_days, d));
     setDay(clamped);
-    window.history.pushState({}, '', `/bible-in-a-year/${clamped}`);
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    navigate(`/bible-in-a-year/${clamped}`);
+    readingTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
   const toggleDay = useCallback(async (d: number) => {
@@ -183,8 +183,12 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         body: JSON.stringify({ dayNumber: d, completed }),
       });
       if (res.ok) {
-        const json = await res.json();
-        setCompletedDays(json.completedDays ?? []);
+        setCompletedDays(prev => {
+          const has = prev.includes(d);
+          if (completed && !has) return [...prev, d].sort((a, b) => a - b);
+          if (!completed && has) return prev.filter(dayNumber => dayNumber !== d);
+          return prev;
+        });
       }
     } catch (e) {
       console.error('Failed to update reading completion', e);
@@ -196,25 +200,47 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   // Save one at a time, in order, so an older response can't overwrite a newer choice.
   const prefsSaveChain = useRef<Promise<void>>(Promise.resolve());
   const prefsSaveSeq = useRef(0);
+  const userIdRef = useRef<string | null>(user?.id ?? null);
+  userIdRef.current = user?.id ?? null;
 
   const savePrefs = (next: Preferences) => {
     setPrefs(next);
     setPrefsStatus(null);
     const seq = ++prefsSaveSeq.current;
+    const queuedUserId = user?.id ?? null;
+    const queuedTokenPromise = (async () => {
+      if (user?.token) return user.token;
+      try { return await storage.get('token'); } catch { return null; }
+    })();
     prefsSaveChain.current = prefsSaveChain.current.then(async () => {
+      const queuedToken = await queuedTokenPromise;
+      const sessionStillOwnsSave = async () => {
+        if (!queuedUserId || !queuedToken) return false;
+        if (userIdRef.current !== queuedUserId) return false;
+        try {
+          const currentToken = await storage.get('token');
+          return currentToken === queuedToken;
+        } catch {
+          return false;
+        }
+      };
+      if (!(await sessionStillOwnsSave())) return;
       try {
         const res = await apiFetch(`${API_BASE_URL}/bible-reading/preferences`, {
           method: 'PUT',
-          headers: await authHeaders(),
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${queuedToken}` },
           body: JSON.stringify(next),
         });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const json = await res.json();
         if (seq !== prefsSaveSeq.current) return;
+        if (!(await sessionStillOwnsSave())) return;
         if (json.preferences) setPrefs(json.preferences);
         setPrefsStatus('Saved');
       } catch {
-        if (seq === prefsSaveSeq.current) setPrefsStatus('Could not save. Please try again.');
+        if (seq === prefsSaveSeq.current && userIdRef.current === queuedUserId) {
+          setPrefsStatus('Could not save. Please try again.');
+        }
       }
     });
   };
@@ -278,6 +304,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
 
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const readingTopRef = useRef<HTMLDivElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [hasStartedAudio, setHasStartedAudio] = useState(false);
   const [pausedFromFloating, setPausedFromFloating] = useState(false);
@@ -444,7 +471,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   };
 
   return (
-    <div className={`max-w-4xl mx-auto text-left space-y-5 ${showFloatingAudio ? (isFloatingDismissed ? 'pb-20' : 'pb-44') : ''}`}>
+    <div ref={readingTopRef} className={`max-w-4xl mx-auto text-left space-y-5 ${showFloatingAudio ? (isFloatingDismissed ? 'pb-20' : 'pb-44') : ''}`}>
       <button onClick={() => navigate('/')} className="text-gray-400 hover:text-yellow-400 text-sm">← Back to Home</button>
 
       {guestBanner}

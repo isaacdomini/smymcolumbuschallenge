@@ -4,7 +4,7 @@ import { updateUserProfile, deleteUser } from '../services/api';
 import Modal from './ui/Modal';
 import PasskeySettings from './auth/PasskeySettings';
 
-const Profile: React.FC<{ onBack: () => void }> = ({ onBack }) => {
+const Profile: React.FC<{ onBack: () => void; locationPath?: string }> = ({ onBack, locationPath }) => {
     const { user, updateUser, logout } = useAuth();
     const [name, setName] = useState(user?.name || '');
     const [isDeleting, setIsDeleting] = useState(false);
@@ -90,7 +90,7 @@ const Profile: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                     </button>
                 </form>
 
-                <PasskeySettings />
+                <PasskeySettings locationPath={locationPath} />
 
                 <div className="mt-10 pt-6 border-t border-gray-700">
                     <h2 className="text-xl font-bold text-red-500 mb-4">Delete Account</h2>

@@ -124,10 +124,25 @@ const NotificationManager: React.FC = () => {
         setReflectionStatus(null);
         try {
             const result = await triggerReflectionReminders(user.id);
-            setReflectionStatus({
-                text: `✓ Bible in a Year reading reminder sent to ${result.result?.devicesNotified ?? '?'} device(s).`,
-                type: 'success',
-            });
+            const devicesNotified = Number(result.result?.devicesNotified ?? 0);
+            const devicesFailed = Number(result.result?.devicesFailed ?? 0);
+            const devicesTargeted = Number(result.result?.devicesTargeted ?? 0);
+            if (devicesTargeted > 0 && devicesNotified === 0) {
+                setReflectionStatus({
+                    text: `Bible in a Year reading reminder failed: 0 of ${devicesTargeted} device(s) delivered${devicesFailed > 0 ? `, ${devicesFailed} failed` : ''}.`,
+                    type: 'error',
+                });
+            } else if (devicesFailed > 0) {
+                setReflectionStatus({
+                    text: `Bible in a Year reading reminder partially sent: ${devicesNotified} delivered, ${devicesFailed} failed${devicesTargeted ? ` of ${devicesTargeted} targeted` : ''}.`,
+                    type: 'error',
+                });
+            } else {
+                setReflectionStatus({
+                    text: `✓ Bible in a Year reading reminder sent to ${devicesNotified} device(s).`,
+                    type: 'success',
+                });
+            }
         } catch (err: any) {
             setReflectionStatus({ text: err.message || 'Failed to trigger Bible in a Year reading reminder.', type: 'error' });
         } finally {
