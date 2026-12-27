@@ -3,7 +3,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 
 // Bible in a Year (BIY) daily reading data.
-// The three source JSON files live in server/data/bible and are only read on the
+// The Bible JSON files live in server/data/bible and are only read on the
 // server, so none of the ~23 MB ends up in the client bundle.
 
 type Lang = 'en' | 'ml';
@@ -80,6 +80,108 @@ function loadBible(version: Version): Map<string, Book> {
     bibles[version] = new Map(data.books.map(b => [b.id, b]));
   }
   return bibles[version]!;
+}
+
+
+interface MediaSourceEntry {
+  audioUrl?: string;
+  episodeUrl?: string;
+  youtubeUrl?: string;
+  youtubeId?: string;
+  title?: string;
+}
+
+export interface EnglishMedia {
+  audioUrl: string;
+  episodeUrl: string;
+  youtubeUrl: string;
+  title: string;
+}
+
+export interface MalayalamMedia {
+  audioUrl: string;
+  episodeUrl: string;
+  youtubeId: string;
+  youtubeUrl: string;
+  title: string;
+}
+
+export interface DayMedia {
+  en: EnglishMedia | null;
+  ml: MalayalamMedia | null;
+}
+
+let mediaLookup: Record<string, { en?: MediaSourceEntry; ml?: MediaSourceEntry }> | null = null;
+
+function loadMedia() {
+  if (!mediaLookup) {
+    try {
+      mediaLookup = JSON.parse(fs.readFileSync(path.join(dataDir(), 'biy-media.json'), 'utf8'));
+    } catch (err) {
+      console.error('Failed to load Bible in a Year media lookup:', err);
+      mediaLookup = {};
+    }
+  }
+  return mediaLookup!;
+}
+
+const YOUTUBE_ID = /^[A-Za-z0-9_-]{11}$/;
+
+function httpsUrl(value: unknown): string | null {
+  if (typeof value !== 'string' || !value.startsWith('https://')) return null;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' ? url.toString() : null;
+  } catch {
+    return null;
+  }
+}
+
+function youtubeIdFrom(entry: MediaSourceEntry): string | null {
+  if (typeof entry.youtubeId === 'string' && YOUTUBE_ID.test(entry.youtubeId)) return entry.youtubeId;
+  const url = httpsUrl(entry.youtubeUrl);
+  if (!url) return null;
+  try {
+    const parsed = new URL(url);
+    const host = parsed.hostname.replace(/^www\./, '');
+    let id: string | null = null;
+    if (host === 'youtube.com' || host === 'm.youtube.com' || host === 'youtube-nocookie.com') {
+      id = parsed.searchParams.get('v');
+      if (!id && parsed.pathname.startsWith('/embed/')) id = parsed.pathname.split('/')[2] || null;
+    } else if (host === 'youtu.be') {
+      id = parsed.pathname.replace(/^\//, '') || null;
+    }
+    return id && YOUTUBE_ID.test(id) ? id : null;
+  } catch {
+    return null;
+  }
+}
+
+function mediaForDay(day: number): DayMedia {
+  const entry = loadMedia()[String(day)];
+  const en = entry?.en;
+  const ml = entry?.ml;
+  const enAudio = en ? httpsUrl(en.audioUrl) : null;
+  const enEpisode = en ? httpsUrl(en.episodeUrl) : null;
+  const enVideoId = en ? youtubeIdFrom(en) : null;
+  const mlAudio = ml ? httpsUrl(ml.audioUrl) : null;
+  const mlEpisode = ml ? httpsUrl(ml.episodeUrl) : null;
+  const mlVideoId = ml ? youtubeIdFrom(ml) : null;
+  return {
+    en: en && enAudio && enEpisode && enVideoId ? {
+      audioUrl: enAudio,
+      episodeUrl: enEpisode,
+      youtubeUrl: `https://www.youtube.com/watch?v=${enVideoId}`,
+      title: typeof en.title === 'string' ? en.title : '',
+    } : null,
+    ml: ml && mlAudio && mlEpisode && mlVideoId ? {
+      audioUrl: mlAudio,
+      episodeUrl: mlEpisode,
+      youtubeId: mlVideoId,
+      youtubeUrl: `https://www.youtube.com/watch?v=${mlVideoId}`,
+      title: typeof ml.title === 'string' ? ml.title : '',
+    } : null,
+  };
 }
 
 // --- Schedule -------------------------------------------------------------
@@ -198,5 +300,6 @@ export function getDailyReading(requestedDay: number | null, now: Date = new Dat
     title: p.metadata.title,
     subtitle: p.metadata.subtitle,
     slot_labels: p.metadata.slot_labels,
+    media: mediaForDay(day),
   };
 }

@@ -400,6 +400,83 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         )}
       </section>
 
+      {data && !error && data.media && (lang === 'ml' ? data.media.ml : data.media.en) && (
+        <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
+          <h2 lang={lang} className={`text-lg font-bold text-yellow-400 mb-4 ${ml ? 'leading-relaxed' : ''}`}>
+            {ml ? 'കേൾക്കുക & കാണുക' : 'Listen & Watch'}
+          </h2>
+
+          {lang === 'en' && data.media.en && (
+            <div className="space-y-4">
+              <audio
+                key={`en-audio-${data.day}`}
+                controls
+                preload="none"
+                className="w-full"
+                src={data.media.en.audioUrl}
+              >
+                Your browser does not support audio playback.
+              </audio>
+              <a
+                href={data.media.en.youtubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-2.5 px-5 rounded-lg transition-colors"
+              >
+                Watch on YouTube
+              </a>
+              <p className="text-xs text-gray-400">
+                <a href={data.media.en.episodeUrl} target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400 underline-offset-2 hover:underline">
+                  The Bible in a Year (with Fr. Mike Schmitz)
+                </a>
+                {' · Ascension'}
+              </p>
+            </div>
+          )}
+
+          {lang === 'ml' && data.media.ml && (
+            <div className="space-y-4">
+              <audio
+                key={`ml-audio-${data.day}`}
+                controls
+                preload="none"
+                className="w-full"
+                src={data.media.ml.audioUrl}
+              >
+                Your browser does not support audio playback.
+              </audio>
+              <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ paddingTop: '56.25%' }}>
+                <iframe
+                  key={`ml-video-${data.day}`}
+                  className="absolute inset-0 h-full w-full"
+                  src={`https://www.youtube-nocookie.com/embed/${data.media.ml.youtubeId}`}
+                  title={data.media.ml.title || 'The Bible in a Year – Malayalam'}
+                  loading="lazy"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              </div>
+              <a
+                href={data.media.ml.youtubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex text-sm text-yellow-400 hover:underline"
+              >
+                Open on YouTube
+              </a>
+              <p lang="ml" className="text-xs text-gray-400 leading-relaxed">
+                <a href={data.media.ml.episodeUrl} target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400">
+                  The Bible in a Year – Malayalam (Fr. Daniel Poovannathil)
+                </a>
+                {' · '}
+                <a href="https://www.biyindia.com" target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400">BIY India</a>
+              </p>
+            </div>
+          )}
+        </section>
+      )}
+
       {/* Day selector: available to everyone */}
       <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">

@@ -29,6 +29,10 @@ export interface DailyReadingResponse {
   is_messianic_checkpoint: boolean;
   slot_labels: Record<string, Localized>;
   readings: Reading[];
+  media?: {
+    en: { audioUrl: string; episodeUrl: string; youtubeUrl: string; title: string } | null;
+    ml: { audioUrl: string; episodeUrl: string; youtubeId: string; youtubeUrl: string; title: string } | null;
+  } | null;
 }
 
 export const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
