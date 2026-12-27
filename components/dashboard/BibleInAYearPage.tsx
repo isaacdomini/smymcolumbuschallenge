@@ -8,6 +8,7 @@ import {
   API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayInPlanZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
+import FloatingAudioControls from './FloatingAudioControls';
 
 interface BibleInAYearPageProps {
   navigate: (path: string, state?: any) => void;
@@ -275,8 +276,74 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     </select>
   );
 
+
+  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const [isPlaying, setIsPlaying] = useState(false);
+  const [hasStartedAudio, setHasStartedAudio] = useState(false);
+  const [pausedFromFloating, setPausedFromFloating] = useState(false);
+  const [currentTime, setCurrentTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [isFloatingDismissed, setIsFloatingDismissed] = useState(false);
+  const audioDay = data?.day ?? null;
+
+  const onAudioPlay = () => {
+    setIsPlaying(true);
+    setHasStartedAudio(true);
+    setPausedFromFloating(false);
+  };
+  const onAudioPause = () => {
+    setIsPlaying(false);
+  };
+  const onAudioEnded = () => {
+    setIsPlaying(false);
+    setHasStartedAudio(false);
+    setPausedFromFloating(false);
+    setIsFloatingDismissed(false);
+  };
+  const onAudioTime = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    setCurrentTime(el.currentTime || 0);
+    setDuration(Number.isFinite(el.duration) ? el.duration : 0);
+  };
+
+  useEffect(() => {
+    setIsPlaying(false);
+    setHasStartedAudio(false);
+    setPausedFromFloating(false);
+    setCurrentTime(0);
+    setDuration(0);
+    setIsFloatingDismissed(false);
+  }, [audioDay, lang]);
+
+  const showFloatingAudio = isPlaying || (hasStartedAudio && pausedFromFloating);
+
+  const toggleFloatingPlay = () => {
+    const el = audioRef.current;
+    if (!el) return;
+    if (el.paused) {
+      el.play().catch(() => { });
+    } else {
+      setPausedFromFloating(true);
+      el.pause();
+    }
+  };
+  const seekAudioBy = (seconds: number) => {
+    const el = audioRef.current;
+    if (!el) return;
+    const next = Math.max(0, Math.min((el.duration || 0) || el.currentTime + seconds, el.currentTime + seconds));
+    el.currentTime = next;
+    setCurrentTime(el.currentTime);
+  };
+  const seekAudioTo = (seconds: number) => {
+    const el = audioRef.current;
+    if (!el) return;
+    el.currentTime = seconds;
+    setCurrentTime(seconds);
+  };
+
   return (
-    <div className="max-w-4xl mx-auto text-left space-y-5">
+    <div className={`max-w-4xl mx-auto text-left space-y-5 ${showFloatingAudio ? (isFloatingDismissed ? 'pb-20' : 'pb-44') : ''}`}>
       <button onClick={() => navigate('/')} className="text-gray-400 hover:text-yellow-400 text-sm">← Back to Home</button>
 
       {guestBanner}
@@ -334,6 +401,101 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
           {data && user && <div className="mt-4">{completionButton()}</div>}
         </div>
+
+      {data && !error && data.media && (lang === 'ml' ? data.media.ml : data.media.en) && (
+        <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
+          <h2 lang={lang} className={`text-lg font-bold text-yellow-400 mb-4 ${ml ? 'leading-relaxed' : ''}`}>
+            {ml ? 'കേൾക്കുക & കാണുക' : 'Listen & Watch'}
+          </h2>
+
+          {lang === 'en' && data.media.en && (
+            <div className="space-y-4">
+              <audio
+                ref={audioRef}
+                key={`en-audio-${data.day}`}
+                controls
+                preload="none"
+                className="w-full"
+                src={data.media.en.audioUrl}
+                onPlay={onAudioPlay}
+                onPlaying={onAudioPlay}
+                onPause={onAudioPause}
+                onEnded={onAudioEnded}
+                onTimeUpdate={onAudioTime}
+                onLoadedMetadata={onAudioTime}
+                onDurationChange={onAudioTime}
+                onError={onAudioEnded}
+              >
+                Your browser does not support audio playback.
+              </audio>
+              <a
+                href={data.media.en.youtubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center gap-2 bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-2.5 px-5 rounded-lg transition-colors"
+              >
+                Watch on YouTube
+              </a>
+              <p className="text-xs text-gray-400">
+                <a href={data.media.en.episodeUrl} target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400 underline-offset-2 hover:underline">
+                  The Bible in a Year (with Fr. Mike Schmitz)
+                </a>
+                {' · Ascension'}
+              </p>
+            </div>
+          )}
+
+          {lang === 'ml' && data.media.ml && (
+            <div className="space-y-4">
+              <audio
+                ref={audioRef}
+                key={`ml-audio-${data.day}`}
+                controls
+                preload="none"
+                className="w-full"
+                src={data.media.ml.audioUrl}
+                onPlay={onAudioPlay}
+                onPlaying={onAudioPlay}
+                onPause={onAudioPause}
+                onEnded={onAudioEnded}
+                onTimeUpdate={onAudioTime}
+                onLoadedMetadata={onAudioTime}
+                onDurationChange={onAudioTime}
+                onError={onAudioEnded}
+              >
+                Your browser does not support audio playback.
+              </audio>
+              <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ paddingTop: '56.25%' }}>
+                <iframe
+                  key={`ml-video-${data.day}`}
+                  className="absolute inset-0 h-full w-full"
+                  src={`https://www.youtube-nocookie.com/embed/${data.media.ml.youtubeId}`}
+                  title={data.media.ml.title || 'The Bible in a Year – Malayalam'}
+                  loading="lazy"
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  referrerPolicy="strict-origin-when-cross-origin"
+                />
+              </div>
+              <a
+                href={data.media.ml.youtubeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex text-sm text-yellow-400 hover:underline"
+              >
+                Open on YouTube
+              </a>
+              <p lang="ml" className="text-xs text-gray-400 leading-relaxed">
+                <a href={data.media.ml.episodeUrl} target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400">
+                  The Bible in a Year – Malayalam (Fr. Daniel Poovannathil)
+                </a>
+                {' · '}
+                <a href="https://www.biyindia.com" target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400">BIY India</a>
+              </p>
+            </div>
+          )}
+        </section>
+      )}
 
         <div className="divide-y divide-gray-700">
           {loading && !data && (
@@ -399,83 +561,6 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           </div>
         )}
       </section>
-
-      {data && !error && data.media && (lang === 'ml' ? data.media.ml : data.media.en) && (
-        <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
-          <h2 lang={lang} className={`text-lg font-bold text-yellow-400 mb-4 ${ml ? 'leading-relaxed' : ''}`}>
-            {ml ? 'കേൾക്കുക & കാണുക' : 'Listen & Watch'}
-          </h2>
-
-          {lang === 'en' && data.media.en && (
-            <div className="space-y-4">
-              <audio
-                key={`en-audio-${data.day}`}
-                controls
-                preload="none"
-                className="w-full"
-                src={data.media.en.audioUrl}
-              >
-                Your browser does not support audio playback.
-              </audio>
-              <a
-                href={data.media.en.youtubeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-2 bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-2.5 px-5 rounded-lg transition-colors"
-              >
-                Watch on YouTube
-              </a>
-              <p className="text-xs text-gray-400">
-                <a href={data.media.en.episodeUrl} target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400 underline-offset-2 hover:underline">
-                  The Bible in a Year (with Fr. Mike Schmitz)
-                </a>
-                {' · Ascension'}
-              </p>
-            </div>
-          )}
-
-          {lang === 'ml' && data.media.ml && (
-            <div className="space-y-4">
-              <audio
-                key={`ml-audio-${data.day}`}
-                controls
-                preload="none"
-                className="w-full"
-                src={data.media.ml.audioUrl}
-              >
-                Your browser does not support audio playback.
-              </audio>
-              <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ paddingTop: '56.25%' }}>
-                <iframe
-                  key={`ml-video-${data.day}`}
-                  className="absolute inset-0 h-full w-full"
-                  src={`https://www.youtube-nocookie.com/embed/${data.media.ml.youtubeId}`}
-                  title={data.media.ml.title || 'The Bible in a Year – Malayalam'}
-                  loading="lazy"
-                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                  allowFullScreen
-                  referrerPolicy="strict-origin-when-cross-origin"
-                />
-              </div>
-              <a
-                href={data.media.ml.youtubeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex text-sm text-yellow-400 hover:underline"
-              >
-                Open on YouTube
-              </a>
-              <p lang="ml" className="text-xs text-gray-400 leading-relaxed">
-                <a href={data.media.ml.episodeUrl} target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400">
-                  The Bible in a Year – Malayalam (Fr. Daniel Poovannathil)
-                </a>
-                {' · '}
-                <a href="https://www.biyindia.com" target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400">BIY India</a>
-              </p>
-            </div>
-          )}
-        </section>
-      )}
 
       {/* Day selector: available to everyone */}
       <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6">
@@ -581,6 +666,22 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       )}
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
+
+      {showFloatingAudio && data && (
+        <FloatingAudioControls
+          day={data.day}
+          languageLabel={lang === 'ml' ? 'Malayalam' : 'English'}
+          isPlaying={isPlaying}
+          currentTime={currentTime}
+          duration={duration}
+          dismissed={isFloatingDismissed}
+          onTogglePlay={toggleFloatingPlay}
+          onSeekBy={seekAudioBy}
+          onSeekTo={seekAudioTo}
+          onDismiss={() => setIsFloatingDismissed(true)}
+          onRecall={() => setIsFloatingDismissed(false)}
+        />
+      )}
     </div>
   );
 };
