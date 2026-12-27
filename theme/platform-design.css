@@ -222,6 +222,15 @@ html.design-liquid-glass .selah-toast {
     var(--lg-shadow-floating) !important;
 }
 
+/* react-hot-toast draws its text in #363636, which is unreadable on the dark toast background */
+html.design-liquid-glass .selah-toast {
+  color: #f6f1e8 !important;
+}
+
+html.design-liquid-glass:not(.dark) .selah-toast {
+  color: #2b343d !important;
+}
+
 /* Buttons & capsules */
 html.design-liquid-glass .selah-btn-primary {
   border-radius: 9999px;
@@ -524,6 +533,11 @@ html.design-m3-expressive .selah-toast {
   border: 1px solid var(--m3-outline-variant) !important;
   border-radius: 20px !important;
   box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* react-hot-toast draws its text in #363636, which is unreadable on the dark toast background */
+html.design-m3-expressive .selah-toast {
+  color: var(--m3-on-surface) !important;
 }
 
 /* Expressive Pill Buttons with signature M3E press shape morph (9999px -> 14px) */

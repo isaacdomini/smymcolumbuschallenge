@@ -95,22 +95,28 @@ async function destroyPlayer(): Promise<void> {
 /** Loads a track (creating the native player on first use). Does not start playback. */
 export function loadNativeAudio(track: NativeAudioTrack): Promise<void> {
   return enqueue(async () => {
-    if (!created) {
-      await createPlayer(track);
-      return;
+    try {
+      if (!created) {
+        await createPlayer(track);
+        return;
+      }
+      if (loadedUrl !== track.url) {
+        try { await AudioPlayer.pause({ audioId: AUDIO_ID }); } catch { }
+        await AudioPlayer.changeAudioSource({ audioId: AUDIO_ID, source: track.url });
+        loadedUrl = track.url;
+      }
+      await AudioPlayer.changeMetadata({
+        audioId: AUDIO_ID,
+        friendlyTitle: track.title,
+        artistName: track.artist,
+        albumTitle: track.album,
+        artworkSource: track.artworkUrl,
+      });
+    } catch (err) {
+      // Don't leave a half-initialized player (and its OS controls) behind; the page falls back to HTML5.
+      await destroyPlayer();
+      throw err;
     }
-    if (loadedUrl !== track.url) {
-      try { await AudioPlayer.pause({ audioId: AUDIO_ID }); } catch { }
-      await AudioPlayer.changeAudioSource({ audioId: AUDIO_ID, source: track.url });
-      loadedUrl = track.url;
-    }
-    await AudioPlayer.changeMetadata({
-      audioId: AUDIO_ID,
-      friendlyTitle: track.title,
-      artistName: track.artist,
-      albumTitle: track.album,
-      artworkSource: track.artworkUrl,
-    });
   });
 }
 

@@ -540,7 +540,12 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         setPausedFromFloating(true);
         pauseNativeAudio().catch(() => { });
       } else {
-        playNativeAudio().catch(() => { });
+        playNativeAudio().catch(() => {
+          // Native playback couldn't start: release the native player and switch to the HTML5 player.
+          releaseNativeAudio().catch(() => { });
+          setIsPlaying(false);
+          setUseNativeAudio(false);
+        });
       }
       return;
     }

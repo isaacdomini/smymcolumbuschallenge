@@ -204,10 +204,11 @@ export const usePushNotifications = () => {
         }
     }, [userId, registerNativePush, registerWebPush, saveNativeToken]);
 
-    // Rebuild local reading reminders on launch and whenever the login state changes.
+    // Rebuild local reading reminders on launch, whenever the login state changes, and once
+    // the notification permission prompt has been answered (granting it doesn't change userId).
     useEffect(() => {
         refreshLocalReadingReminders().catch(() => { });
-    }, [userId]);
+    }, [userId, notificationPermission]);
 
     // Keep this instance's token saver registered with the shared native listeners.
     useEffect(() => {

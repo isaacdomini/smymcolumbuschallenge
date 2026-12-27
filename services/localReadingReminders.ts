@@ -11,7 +11,9 @@ import { getDeviceId, getPushAuthHeaders, enqueueDeviceWrite } from '../hooks/pu
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 const PLAN_START = '2027-01-01';
 const TOTAL_DAYS = 365;
-const WINDOW_DAYS = 28;
+// Today plus the next 28 days. The server stops suppressing its own push reminders 28 days
+// after the last sync, which can be late on day 28, so the schedule runs through day 28.
+const WINDOW_DAYS = 29;
 const GUEST_REMINDER_HOUR = 7;
 const TITLES_KEY = 'biy-schedule-titles';
 const FLAG_KEY = 'handles-local-reminders';
@@ -211,11 +213,19 @@ let chain: Promise<void> = Promise.resolve();
 async function rebuild(): Promise<void> {
   if (!isLocalReadingRemindersAvailable()) return;
   let handles = false;
+  // Once the old schedule is cancelled, this device no longer has local reminders to fall back on.
+  let previousScheduleCancelled = false;
   try {
     const perm = await LocalNotifications.checkPermissions();
     if (perm.display !== 'granted') {
       // Don't prompt here; the existing push permission flow asks on launch.
-      await cancelScheduledReminders().catch(() => { });
+      try {
+        await cancelScheduledReminders();
+      } catch (err) {
+        console.error('Failed to cancel local reading reminders:', err);
+        // The old schedule may still be pending, so keep ownership if we had it.
+        if ((await getStoredLocalRemindersFlag()) === true) return;
+      }
       await reportHandlesLocalReminders(false);
       return;
     }
@@ -223,19 +233,22 @@ async function rebuild(): Promise<void> {
     const titles = await loadTitles();
     const notifications = buildNotifications(inputs, titles, new Date());
     await cancelScheduledReminders();
+    previousScheduleCancelled = true;
     if (notifications.length > 0) {
       await LocalNotifications.schedule({ notifications });
     }
     handles = true;
   } catch (err) {
     console.error('Failed to schedule local reading reminders:', err);
-    handles = false;
+    // If we failed before cancelling (e.g. progress request failed), the previous schedule is
+    // still pending, so keep ownership and let the server keep skipping this device.
+    handles = !previousScheduleCancelled && (await getStoredLocalRemindersFlag()) === true;
   }
   await reportHandlesLocalReminders(handles);
 }
 
 /**
- * Rebuild the rolling 28-day local reminder schedule. Safe to call often; runs are serialized.
+ * Rebuild the rolling local reminder schedule (today plus the next 28 days). Safe to call often; runs are serialized.
  * Call on app open/resume, login/logout, completion changes, and reminder preference saves.
  */
 export function refreshLocalReadingReminders(): Promise<void> {
