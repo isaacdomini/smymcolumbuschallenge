@@ -107,6 +107,33 @@ const migrations = [
   `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
   `CREATE INDEX IF NOT EXISTS idx_push_subscriptions_device_id ON push_subscriptions (device_id)`,
 
+  // Bible in a Year reading progress per user
+  `CREATE TABLE IF NOT EXISTS bible_reading_completions (
+    user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 365),
+    completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, day_number)
+  )`,
+
+  // Per-user Bible in a Year reminder preferences (missing row = defaults: enabled, 7 AM and 7 PM ET)
+  `CREATE TABLE IF NOT EXISTS user_reading_preferences (
+    user_id VARCHAR(255) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    reading_reminders_enabled BOOLEAN NOT NULL DEFAULT true,
+    morning_reminder_hour INTEGER DEFAULT 7 CHECK (morning_reminder_hour BETWEEN 0 AND 23),
+    evening_reminder_hour INTEGER DEFAULT 19 CHECK (evening_reminder_hour BETWEEN 0 AND 23),
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+
+  // Dedupe log so the hourly reminder job never sends the same slot twice in a day
+  `CREATE TABLE IF NOT EXISTS reading_reminder_dispatches (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(255) REFERENCES users(id) ON DELETE CASCADE,
+    reading_date DATE NOT NULL,
+    slot VARCHAR(20) NOT NULL,
+    sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_reading_reminder_dispatches_unique ON reading_reminder_dispatches ((COALESCE(user_id, '__guest__')), reading_date, slot)`,
+
 
   // Indexes
   `CREATE INDEX IF NOT EXISTS idx_games_challenge_id ON games(challenge_id)`,

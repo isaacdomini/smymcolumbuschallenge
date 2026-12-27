@@ -36,6 +36,7 @@ import ScoringCriteria from './components/dashboard/ScoringCriteria';
 import AddToHomeScreen from './components/ui/AddToHomeScreen';
 import DailyMessage from './components/dashboard/DailyMessage';
 const DailyReading = lazy(() => import('./components/dashboard/DailyReading'));
+const BibleInAYearPage = lazy(() => import('./components/dashboard/BibleInAYearPage'));
 import MaintenanceScreen from './components/MaintenanceScreen';
 import { Capacitor } from '@capacitor/core';
 // Import Style enum along with StatusBar
@@ -572,6 +573,9 @@ const MainContent: React.FC = () => {
     if (isMaintenance) {
       return <MaintenanceScreen />;
     }
+    if (locationPath === '/bible-in-a-year' || locationPath.startsWith('/bible-in-a-year/') || locationPath.startsWith('/bible-in-a-year?')) {
+      return <BibleInAYearPage navigate={navigate} />;
+    }
     if (locationPath.startsWith('/reset-password')) {
       return <ResetPassword />;
     }
@@ -612,13 +616,13 @@ const MainContent: React.FC = () => {
     if (isLoading) return <div className="text-center p-10">Loading Challenge...</div>;
     if (error) return (
       <div>
-        <DailyReading />
+        <DailyReading navigate={navigate} />
         <div className="text-center p-10 text-red-400">{error}</div>
       </div>
     );
     if (!challenge) return (
       <div>
-        <DailyReading />
+        <DailyReading navigate={navigate} />
         <div className="text-center p-10">No active challenge found.</div>
       </div>
     );
@@ -728,7 +732,7 @@ const MainContent: React.FC = () => {
     }
     return (
       <div>
-        <DailyReading />
+        <DailyReading navigate={navigate} />
         {!user && challengeStarted && <ChallengeIntro />}
         {!challengeStarted && challenge ? (
           <>

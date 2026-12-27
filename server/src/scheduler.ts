@@ -4,7 +4,7 @@ import { sendDailyReminder } from './services/email.js';
 import { sendPushNotification, sendBatchPushNotification } from './services/push.js';
 import { runDailyGameMaintenance } from './services/maintenance.js';
 import { getGameName } from './utils/game.js';
-import { runDailyReflectionReminderJob } from './services/reflectionReminder.js';
+import { runHourlyReadingReminderJob } from './services/reflectionReminder.js';
 import { generateDailyMessage, generateGameSuggestion } from './services/ollama.js';
 
 const SUGGESTIONS_PER_GROUP = 3;
@@ -278,12 +278,14 @@ export const initScheduler = () => {
         timezone: 'America/New_York'
     });
 
-    // Daily Bible in a Year reading & reflection reminder at 8:00 AM Eastern Time (all subscribed devices, guests included)
-    cron.schedule('0 8 * * *', async () => {
+    // Bible in a Year reading reminders: checked at the top of every hour (ET).
+    // Logged-in users get their chosen morning (default 7 AM) and evening catch-up (default 7 PM) times;
+    // guests get one reminder at 7 AM.
+    cron.schedule('0 * * * *', async () => {
         try {
-            await runDailyReflectionReminderJob();
+            await runHourlyReadingReminderJob();
         } catch (err) {
-            console.error('[ReadingReminder] Error in daily Bible in a Year reading reminder job:', err);
+            console.error('[ReadingReminder] Error in hourly Bible in a Year reading reminder job:', err);
         }
     }, {
         scheduled: true,

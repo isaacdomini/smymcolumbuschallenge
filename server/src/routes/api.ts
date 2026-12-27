@@ -8,6 +8,8 @@ import { getVapidPublicKey, saveSubscription, detachSubscription } from '../serv
 import { manualLog, getClientIp } from '../middleware/logger.js';
 import { getFeatureFlag } from '../utils/featureFlags.js';
 import { authenticateToken, authenticateOptional } from '../middleware/auth.js';
+import { getCompletedDays, setDayCompleted, getReadingPreferences, updateReadingPreferences, TOTAL_READING_DAYS } from '../services/bibleReadingProgress.js';
+import { getDailyReading } from '../services/dailyReading.js';
 
 const router = Router();
 if (!process.env.JWT_SECRET) {
@@ -241,6 +243,78 @@ router.post('/log-visit', async (req: Request, res: Response) => {
     res.status(200).json({ success: true });
   } catch (error) {
     console.error('External log visit error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// --- BIBLE IN A YEAR PROGRESS & REMINDER PREFERENCES ---
+router.get('/bible-reading/progress', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const [completedDays, preferences] = await Promise.all([
+      getCompletedDays(userId),
+      getReadingPreferences(userId),
+    ]);
+    const today = getDailyReading(null);
+    res.json({
+      completedDays,
+      totalDays: TOTAL_READING_DAYS,
+      currentDay: today?.today_day ?? today?.day ?? 1,
+      preferences,
+    });
+  } catch (error) {
+    console.error('Get bible reading progress error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/bible-reading/complete', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const dayNumber = Number(req.body?.dayNumber);
+    const completed = req.body?.completed;
+    if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > TOTAL_READING_DAYS) {
+      return res.status(400).json({ error: `dayNumber must be an integer between 1 and ${TOTAL_READING_DAYS}` });
+    }
+    if (typeof completed !== 'boolean') {
+      return res.status(400).json({ error: 'completed must be true or false' });
+    }
+    const completedDays = await setDayCompleted(userId, dayNumber, completed);
+    res.json({ completedDays, dayNumber, completed });
+  } catch (error) {
+    console.error('Set bible reading completion error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+const parseHour = (value: unknown): number | null | undefined | 'invalid' => {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0 || n > 23) return 'invalid';
+  return n;
+};
+
+router.put('/bible-reading/preferences', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const enabled = req.body?.readingRemindersEnabled;
+    if (enabled !== undefined && typeof enabled !== 'boolean') {
+      return res.status(400).json({ error: 'readingRemindersEnabled must be true or false' });
+    }
+    const morning = parseHour(req.body?.morningReminderHour);
+    const evening = parseHour(req.body?.eveningReminderHour);
+    if (morning === 'invalid' || evening === 'invalid') {
+      return res.status(400).json({ error: 'Reminder hours must be whole numbers between 0 and 23, or null to turn that reminder off' });
+    }
+    const preferences = await updateReadingPreferences(userId, {
+      readingRemindersEnabled: enabled,
+      morningReminderHour: morning,
+      eveningReminderHour: evening,
+    });
+    res.json({ preferences });
+  } catch (error) {
+    console.error('Update bible reading preferences error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

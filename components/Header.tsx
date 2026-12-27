@@ -75,7 +75,7 @@ const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate })
                     >
                         <span className="transition-opacity group-hover:opacity-80">{ICONS.smymLogo}</span>
                         <div>
-                            <h1 className="text-lg md:text-xl font-bold text-yellow-400 group-hover:text-yellow-300 transition-colors">SMYM Christian Challenges</h1>
+                            <h1 className="text-lg md:text-xl font-bold text-yellow-400 group-hover:text-yellow-300 transition-colors">Selah</h1>
                             {challengeName && <p className="text-xs text-gray-400 hidden sm:block">{challengeName}</p>}
                         </div>
                     </div>
