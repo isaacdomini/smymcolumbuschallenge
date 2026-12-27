@@ -1,10 +1,11 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { App as CapacitorApp } from '@capacitor/app';
 import { apiFetch } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { storage } from '../../utils/storage';
 import AuthModal from '../auth/AuthModal';
 import {
-  API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang,
+  API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayInPlanZone,
 } from './bibleReadingShared';
 
 interface BibleInAYearPageProps {
@@ -51,6 +52,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate }) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [progressReloadKey, setProgressReloadKey] = useState(0);
 
   const [completedDays, setCompletedDays] = useState<number[]>([]);
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFS);
@@ -70,11 +72,57 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate }) => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
       })
-      .then((json: DailyReadingResponse) => { if (!cancelled) setData(json); })
+      .then((json: DailyReadingResponse) => {
+        if (cancelled) return;
+        loadedDate.current = todayInPlanZone();
+        loadedTodayDay.current = json.today_day;
+        setData(json);
+      })
       .catch(() => { if (!cancelled) setError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
   }, [day, reloadKey]);
+
+  // Plan-zone date the current reading was loaded for, and the today_day it reported
+  const loadedDate = useRef<string | null>(null);
+  const loadedTodayDay = useRef<number | null>(null);
+  const dayRef = useRef<number | null>(day);
+  dayRef.current = day;
+
+  // Keep "today" current if the page stays open past midnight ET or the app/tab is
+  // resumed the next day. If the user was viewing today, follow the new today.
+  useEffect(() => {
+    const refreshIfDayChanged = () => {
+      if (document.visibilityState === 'hidden') return;
+      const today = todayInPlanZone();
+      if (!loadedDate.current || loadedDate.current === today) return;
+      loadedDate.current = today;
+      const viewing = dayRef.current;
+      const wasViewingToday = viewing === null || viewing === loadedTodayDay.current;
+      if (wasViewingToday) {
+        setDay(null);
+        if (window.location.pathname !== '/bible-in-a-year' || window.location.search) {
+          window.history.replaceState({}, '', '/bible-in-a-year');
+        }
+      }
+      setReloadKey(k => k + 1);
+      setProgressReloadKey(k => k + 1);
+    };
+
+    const interval = window.setInterval(refreshIfDayChanged, 60 * 1000);
+    document.addEventListener('visibilitychange', refreshIfDayChanged);
+    window.addEventListener('focus', refreshIfDayChanged);
+    window.addEventListener('pageshow', refreshIfDayChanged);
+    const resumeListener = CapacitorApp.addListener('resume', refreshIfDayChanged);
+
+    return () => {
+      window.clearInterval(interval);
+      document.removeEventListener('visibilitychange', refreshIfDayChanged);
+      window.removeEventListener('focus', refreshIfDayChanged);
+      window.removeEventListener('pageshow', refreshIfDayChanged);
+      resumeListener.then(handle => handle.remove()).catch(() => { });
+    };
+  }, []);
 
   // Load progress for logged-in users
   useEffect(() => {
@@ -91,7 +139,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate }) => {
       } catch { }
     })();
     return () => { cancelled = true; };
-  }, [user]);
+  }, [user, progressReloadKey]);
 
   // Browser back/forward between days
   useEffect(() => {

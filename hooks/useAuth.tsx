@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useCa
 import { User } from '@/types';
 import * as api from '@/services/api';
 import { storage } from '@/utils/storage';
-import { detachPushDevice } from './pushDevice';
+import { detachPushDevice, trackLogoutCleanup, waitForLogoutCleanup } from './pushDevice';
 import { jwtDecode } from "jwt-decode";
 import {
   startRegistration,
@@ -125,14 +125,25 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
 
       console.log("Forced logout event received, clearing session.");
-      await detachPushDevice();
-      // Manually clear storage here just in case the state updates don't propagate in time
-      try {
-        await Promise.all([storage.remove('user'), storage.remove('token')]);
-      } catch (e) {
-        console.error("Failed to clear stored session during forced logout", e);
-      }
-      setUser(null);
+      await trackLogoutCleanup((async () => {
+        await detachPushDevice();
+
+        // A new login may have completed while detaching. Only clear the session
+        // if the stored token is still the one that failed.
+        const tokenAfterDetach = await storage.get('token');
+        if (tokenAfterDetach && tokenAfterDetach !== failedToken) {
+          console.log("Skipping forced logout: a newer session is active.");
+          return;
+        }
+
+        // Manually clear storage here just in case the state updates don't propagate in time
+        try {
+          await Promise.all([storage.remove('user'), storage.remove('token')]);
+        } catch (e) {
+          console.error("Failed to clear stored session during forced logout", e);
+        }
+        setUser(null);
+      })());
     };
 
     window.addEventListener('auth:logout', handleForceLogout);
@@ -141,6 +152,9 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   /** Helper: persist a raw API user response into state + storage */
   const persistUser = useCallback(async (rawUser: any) => {
+    // Don't store a new session while a logout is still detaching/clearing,
+    // otherwise that logout could remove the new session right after.
+    await waitForLogoutCleanup();
     let isAdmin = false;
     if (rawUser.token) {
       try {
@@ -179,11 +193,20 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const logout = useCallback(async () => {
     api.logout();
-    await detachPushDevice();
-    // Clear the stored login token before updating state so the push hook re-registers this device as a guest.
-    await storage.remove('user');
-    await storage.remove('token');
-    setUser(null);
+    const tokenAtLogout = await storage.get('token');
+    await trackLogoutCleanup((async () => {
+      await detachPushDevice();
+      // If a new login finished while detaching, leave that session alone.
+      const currentToken = await storage.get('token');
+      if (tokenAtLogout && currentToken && currentToken !== tokenAtLogout) {
+        console.log("Skipping logout cleanup: a newer session is active.");
+        return;
+      }
+      // Clear the stored login token before updating state so the push hook re-registers this device as a guest.
+      await storage.remove('user');
+      await storage.remove('token');
+      setUser(null);
+    })());
   }, []);
 
   const forgotPassword = async (email: string) => {

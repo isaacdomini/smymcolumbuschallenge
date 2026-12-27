@@ -72,3 +72,21 @@ export const detachPushDevice = async (): Promise<void> => {
     console.error('Failed to detach push subscription on logout:', err);
   }
 };
+
+// Logout cleanup currently running (push detach + clearing the stored session).
+// A new login waits for it so the old logout can't clear the new session afterwards.
+let pendingLogoutCleanup: Promise<void> | null = null;
+
+export const trackLogoutCleanup = (cleanup: Promise<void>): Promise<void> => {
+  const tracked = cleanup.catch(() => { }).finally(() => {
+    if (pendingLogoutCleanup === tracked) pendingLogoutCleanup = null;
+  });
+  pendingLogoutCleanup = tracked;
+  return cleanup;
+};
+
+export const waitForLogoutCleanup = async (): Promise<void> => {
+  while (pendingLogoutCleanup) {
+    await pendingLogoutCleanup;
+  }
+};

@@ -1,6 +1,6 @@
 import pool from '../db/pool.js';
 import { getDailyReading, todayInPlanZone } from './dailyReading.js';
-import { sendPushToAudience, sendPushNotification } from './push.js';
+import { sendPushToAudience, sendPushToAudienceWithResult, sendPushNotificationWithResult, PushDeliveryResult } from './push.js';
 
 export interface PushPayload {
     title: string;
@@ -92,6 +92,58 @@ async function claimDispatch(userId: string | null, readingDate: string, slot: '
     return (result.rowCount ?? 0) > 0;
 }
 
+async function releaseDispatch(userId: string | null, readingDate: string, slot: 'morning' | 'evening' | 'guest'): Promise<void> {
+    await pool.query(
+        `DELETE FROM reading_reminder_dispatches
+         WHERE COALESCE(user_id, '__guest__') = COALESCE($1, '__guest__') AND reading_date = $2 AND slot = $3`,
+        [userId, readingDate, slot]
+    );
+}
+
+/**
+ * Delivered if at least one device got it. If nothing was delivered and at least one failure
+ * was transient, the reminder should be retried. No subscriptions, or only dead tokens, is final.
+ */
+export function shouldRetryDelivery(r: PushDeliveryResult): boolean {
+    return r.delivered === 0 && r.retryableFailures > 0;
+}
+
+/** Latest hour (ET) at which a failed reminder is retried. */
+export const REMINDER_RETRY_UNTIL_HOUR = 22;
+
+/** A slot is due at its hour, and again on later hourly runs the same day (until 10 PM ET) if it wasn't delivered. */
+export function isSlotDue(slotHour: number, currentHour: number): boolean {
+    if (currentHour === slotHour) return true;
+    return currentHour > slotHour && currentHour <= Math.max(slotHour, REMINDER_RETRY_UNTIL_HOUR);
+}
+
+/**
+ * Send after claiming the dispatch. Keeps the dispatch row when delivered (or when nothing can be
+ * delivered), and removes it when delivery failed transiently so a later hourly run retries.
+ * Returns true only if at least one device received the notification.
+ */
+async function deliver(
+    userId: string | null,
+    date: string,
+    slot: 'morning' | 'evening' | 'guest',
+    send: () => Promise<PushDeliveryResult>
+): Promise<boolean> {
+    let outcome: PushDeliveryResult;
+    try {
+        outcome = await send();
+    } catch (err) {
+        console.error(`[ReadingReminder] Delivery error for ${userId ?? 'guests'} (${slot}), will retry:`, err);
+        await releaseDispatch(userId, date, slot);
+        return false;
+    }
+    if (shouldRetryDelivery(outcome)) {
+        console.warn(`[ReadingReminder] No delivery for ${userId ?? 'guests'} (${slot}); ${outcome.retryableFailures} transient failure(s), will retry.`);
+        await releaseDispatch(userId, date, slot);
+        return false;
+    }
+    return outcome.delivered > 0;
+}
+
 export interface HourlyReminderResult {
     date: string;
     hour: number;
@@ -143,16 +195,18 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
     for (const u of users.rows) {
         if (!u.enabled) continue;
         try {
-            if (u.morning_hour !== null && Number(u.morning_hour) === hour && !u.completed_today) {
+            if (u.morning_hour !== null && isSlotDue(Number(u.morning_hour), hour) && !u.completed_today) {
                 if (await claimDispatch(u.user_id, date, 'morning')) {
-                    await sendPushNotification(u.user_id, morningPayload);
-                    result.morningSent++;
+                    if (await deliver(u.user_id, date, 'morning', () => sendPushNotificationWithResult(u.user_id, morningPayload))) {
+                        result.morningSent++;
+                    }
                 }
             }
-            if (u.evening_hour !== null && Number(u.evening_hour) === hour && !u.completed_today) {
+            if (u.evening_hour !== null && isSlotDue(Number(u.evening_hour), hour) && !u.completed_today) {
                 if (await claimDispatch(u.user_id, date, 'evening')) {
-                    await sendPushNotification(u.user_id, eveningPayload);
-                    result.eveningSent++;
+                    if (await deliver(u.user_id, date, 'evening', () => sendPushNotificationWithResult(u.user_id, eveningPayload))) {
+                        result.eveningSent++;
+                    }
                 }
             }
         } catch (err) {
@@ -161,11 +215,12 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
     }
 
     // Guests at 7 AM ET
-    if (hour === GUEST_REMINDER_HOUR) {
+    if (isSlotDue(GUEST_REMINDER_HOUR, hour)) {
         const guests = await pool.query('SELECT 1 FROM push_subscriptions WHERE user_id IS NULL LIMIT 1');
         if ((guests.rowCount ?? 0) > 0 && await claimDispatch(null, date, 'guest')) {
-            await sendPushToAudience('guests', morningPayload);
-            result.guestSent = true;
+            if (await deliver(null, date, 'guest', () => sendPushToAudienceWithResult('guests', morningPayload))) {
+                result.guestSent = true;
+            }
         }
     }
 

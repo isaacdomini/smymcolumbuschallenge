@@ -138,6 +138,24 @@ const logNotification = async (userId: string | null, type: string, recipient: s
 
 // --- Helper Functions for Sending ---
 
+/** Outcome of a push send. retryableFailures are transient errors worth retrying; permanentFailures are dead tokens or unsendable rows. */
+export interface PushDeliveryResult {
+    targeted: number;
+    delivered: number;
+    retryableFailures: number;
+    permanentFailures: number;
+}
+
+const emptyDelivery = (): PushDeliveryResult => ({ targeted: 0, delivered: 0, retryableFailures: 0, permanentFailures: 0 });
+
+const addDelivery = (a: PushDeliveryResult, b: PushDeliveryResult): PushDeliveryResult => ({
+    targeted: a.targeted + b.targeted,
+    delivered: a.delivered + b.delivered,
+    retryableFailures: a.retryableFailures + b.retryableFailures,
+    permanentFailures: a.permanentFailures + b.permanentFailures,
+});
+
+
 export interface PushSubscriptionRow {
     id: number;
     user_id: string | null;
@@ -184,54 +202,73 @@ export const buildAudienceQuery = (audience: PushAudience, userIds: string[] | n
     }
 };
 
-async function dispatchToSubscriptions(rows: PushSubscriptionRow[], payload: { title: string, body: string, url?: string }) {
+async function dispatchToSubscriptions(rows: PushSubscriptionRow[], payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> {
     const subscriptions = dedupeSubscriptions(rows);
     const webSubscriptions = subscriptions.filter(isWebSubscription);
     const androidTokens = subscriptions.filter(s => s.platform === 'android' && s.device_token).map(s => s.device_token as string);
     const iosTokens = subscriptions.filter(s => s.platform === 'ios' && s.device_token).map(s => s.device_token as string);
 
-    const pushPromises = [];
+    const pushPromises: Promise<PushDeliveryResult>[] = [];
     if (webSubscriptions.length > 0) pushPromises.push(sendWebPush(webSubscriptions, payload));
     if (androidTokens.length > 0) pushPromises.push(sendFirebasePush(androidTokens, payload));
     if (iosTokens.length > 0) pushPromises.push(sendApplePush(iosTokens, payload));
-    await Promise.all(pushPromises);
-    return subscriptions.length;
+    const outcomes = await Promise.all(pushPromises);
+    const total = outcomes.reduce(addDelivery, emptyDelivery());
+    // Rows that match no platform (e.g. native row without a token) can never be delivered.
+    const unsendable = subscriptions.length - webSubscriptions.length - androidTokens.length - iosTokens.length;
+    total.targeted = subscriptions.length;
+    total.permanentFailures += Math.max(0, unsendable);
+    return total;
 }
 
 /** Send to every subscription matching the audience. Returns the number of devices targeted. */
 export const sendPushToAudience = async (audience: PushAudience, payload: { title: string, body: string, url?: string }, userIds: string[] | null = null): Promise<number> => {
+    return (await sendPushToAudienceWithResult(audience, payload, userIds)).targeted;
+};
+
+/** Same as sendPushToAudience but reports how many deliveries succeeded or failed. Throws if subscriptions can't be loaded. */
+export const sendPushToAudienceWithResult = async (audience: PushAudience, payload: { title: string, body: string, url?: string }, userIds: string[] | null = null): Promise<PushDeliveryResult> => {
     const { query, params } = buildAudienceQuery(audience, userIds);
     const result = await pool.query(query, params);
-    if (result.rows.length === 0) return 0;
+    if (result.rows.length === 0) return emptyDelivery();
     console.log(`Sending push notification to ${result.rows.length} devices (audience: ${audience})`);
     return dispatchToSubscriptions(result.rows, payload);
 };
 
 
-async function sendWebPush(subscriptions: any[], payload: { title: string, body: string, url?: string }) {
+async function sendWebPush(subscriptions: any[], payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> {
+    const outcome = emptyDelivery();
+    outcome.targeted = subscriptions.length;
     const webPushPromises = subscriptions.map(async (sub) => {
         const pushSubscription = { endpoint: sub.endpoint, keys: sub.keys };
         try {
             await webpush.sendNotification(pushSubscription, JSON.stringify(payload));
             await logNotification(sub.user_id, 'push_web', sub.endpoint, payload, 'sent');
+            outcome.delivered++;
         } catch (error: any) {
             if (error.statusCode === 410 || error.statusCode === 404) {
                 console.log(`Web subscription expired for ${sub.user_id}, deleting...`);
                 await pool.query('DELETE FROM push_subscriptions WHERE id = $1', [sub.id]);
                 await logNotification(sub.user_id, 'push_web', sub.endpoint, payload, 'failed', 'Subscription expired/not found');
+                outcome.permanentFailures++;
             } else {
                 console.error(`Error sending web push to user ${sub.user_id}:`, error.body);
                 await logNotification(sub.user_id, 'push_web', sub.endpoint, payload, 'failed', error.body || error.message);
+                outcome.retryableFailures++;
             }
         }
     });
     await Promise.all(webPushPromises);
+    return outcome;
 }
 
-async function sendFirebasePush(tokens: string[], payload: { title: string, body: string, url?: string }) {
+async function sendFirebasePush(tokens: string[], payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> {
+    const outcome = emptyDelivery();
+    outcome.targeted = tokens.length;
     if (!firebaseApp) {
         console.warn('Firebase Admin SDK not initialized. Skipping Android push.');
-        return;
+        outcome.retryableFailures = tokens.length;
+        return outcome;
     }
 
     const message = {
@@ -247,6 +284,7 @@ async function sendFirebasePush(tokens: string[], payload: { title: string, body
 
     try {
         const response = await admin.messaging().sendEachForMulticast(message);
+        outcome.delivered = response.successCount;
         if (response.failureCount > 0) {
             const tokensToDelete: string[] = [];
             // Sequential logging to avoid saturating the DB connection pool
@@ -260,7 +298,9 @@ async function sendFirebasePush(tokens: string[], payload: { title: string, body
                         errorCode === 'messaging/mismatched-credential') {
                         console.log(`Invalid FCM token ${tokens[idx]}, scheduling for deletion.`);
                         tokensToDelete.push(tokens[idx]);
+                        outcome.permanentFailures++;
                     } else {
+                        outcome.retryableFailures++;
                         console.error(`Failed to send FCM to token ${tokens[idx]}:`, resp.error);
                         await logNotification(null, 'push_android', tokens[idx], payload, 'failed', resp.error?.message);
                     }
@@ -275,18 +315,24 @@ async function sendFirebasePush(tokens: string[], payload: { title: string, body
         }
     } catch (error) {
         console.error('Error sending FCM notifications:', error);
+        outcome.retryableFailures += tokens.length;
     }
+    return outcome;
 }
 
-async function sendApplePush(tokens: string[], payload: { title: string, body: string, url?: string }) {
+async function sendApplePush(tokens: string[], payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> {
+    const outcome = emptyDelivery();
+    outcome.targeted = tokens.length;
     if (!apnProvider) {
         console.warn('APN Provider not initialized. Skipping iOS push.');
-        return;
+        outcome.retryableFailures = tokens.length;
+        return outcome;
     }
     const bundleId = process.env.APNS_BUNDLE_ID;
     if (!bundleId) {
         console.warn('APNS_BUNDLE_ID not set. Skipping iOS push.');
-        return;
+        outcome.retryableFailures = tokens.length;
+        return outcome;
     }
 
     const notification = new apn.Notification();
@@ -307,6 +353,7 @@ async function sendApplePush(tokens: string[], payload: { title: string, body: s
         for (const device of response.sent) {
             await logNotification(null, 'push_ios', device.device, payload, 'sent');
         }
+        outcome.delivered = response.sent.length;
 
         if (response.failed.length > 0) {
             const tokensToDelete: string[] = [];
@@ -319,6 +366,9 @@ async function sendApplePush(tokens: string[], payload: { title: string, body: s
                 // 'BadDeviceToken' (400) means the token is invalid for this environment
                 if (failure.status === '410' || reason === 'Unregistered' || reason === 'BadDeviceToken') {
                     tokensToDelete.push(failure.device);
+                    outcome.permanentFailures++;
+                } else {
+                    outcome.retryableFailures++;
                 }
             }
 
@@ -328,25 +378,32 @@ async function sendApplePush(tokens: string[], payload: { title: string, body: s
         }
     } catch (error) {
         console.error('Error sending APN notifications:', error);
+        outcome.retryableFailures += tokens.length;
     }
+    return outcome;
 }
 
 
 // --- Main Orchestration Function ---
 export const sendPushNotification = async (userId: string, payload: { title: string, body: string, url?: string }) => {
     try {
-        const result = await pool.query(
-            'SELECT * FROM push_subscriptions WHERE user_id = $1 ORDER BY id',
-            [userId]
-        );
-
-        if (result.rows.length === 0) return;
-
-        console.log(`Sending push notification to ${result.rows.length} devices for user ${userId}`);
-        await dispatchToSubscriptions(result.rows, payload);
+        await sendPushNotificationWithResult(userId, payload);
     } catch (error) {
         console.error(`Failed to fetch subscriptions for user ${userId}:`, error);
     }
+};
+
+/** Same as sendPushNotification but reports delivery outcome. Throws if subscriptions can't be loaded. */
+export const sendPushNotificationWithResult = async (userId: string, payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> => {
+    const result = await pool.query(
+        'SELECT * FROM push_subscriptions WHERE user_id = $1 ORDER BY id',
+        [userId]
+    );
+
+    if (result.rows.length === 0) return emptyDelivery();
+
+    console.log(`Sending push notification to ${result.rows.length} devices for user ${userId}`);
+    return dispatchToSubscriptions(result.rows, payload);
 };
 
 /** userIds === null sends to every subscription (logged-in users and guests). */
