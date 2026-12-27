@@ -316,6 +316,107 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     setIsFloatingDismissed(false);
   }, [audioDay, lang]);
 
+
+  // Lock-screen / notification controls for the Bible in a Year audio.
+  const mediaActive = hasStartedAudio && !!data && !!(lang === 'ml' ? data.media?.ml : data.media?.en);
+  const mediaTitle = data
+    ? ((lang === 'ml' ? data.media?.ml?.title : data.media?.en?.title) || `Day ${data.day} — Bible in a Year`)
+    : '';
+  const mediaDay = data?.day ?? null;
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    const session = navigator.mediaSession;
+
+    const clearSession = () => {
+      try { session.metadata = null; } catch { }
+      try { session.playbackState = 'none'; } catch { }
+      for (const action of ['play', 'pause', 'seekbackward', 'seekforward', 'seekto', 'stop'] as MediaSessionAction[]) {
+        try { session.setActionHandler(action, null); } catch { }
+      }
+    };
+
+    if (!mediaActive || mediaDay === null) {
+      clearSession();
+      return;
+    }
+
+    const dayLabel = `Day ${mediaDay}`;
+    const title = `${dayLabel} — ${mediaTitle || 'Bible in a Year'}`;
+    const origin = window.location.origin;
+    try {
+      session.metadata = new MediaMetadata({
+        title,
+        artist: lang === 'ml' ? 'Fr. Daniel Poovannathil · BIY India' : 'Fr. Mike Schmitz · Ascension',
+        album: 'Selah — Bible in a Year',
+        artwork: [
+          { src: `${origin}/icons/icon-192.webp`, sizes: '192x192', type: 'image/png' },
+          { src: `${origin}/icons/icon-512.webp`, sizes: '512x512', type: 'image/png' },
+        ],
+      });
+    } catch { }
+
+    const setHandler = (action: MediaSessionAction, handler: MediaSessionActionHandler | null) => {
+      try { session.setActionHandler(action, handler); } catch { }
+    };
+    setHandler('play', () => { audioRef.current?.play().catch(() => { }); });
+    setHandler('pause', () => { audioRef.current?.pause(); });
+    setHandler('seekbackward', (details) => {
+      const el = audioRef.current;
+      if (!el) return;
+      el.currentTime = Math.max(0, el.currentTime - (details.seekOffset ?? 15));
+      setCurrentTime(el.currentTime);
+    });
+    setHandler('seekforward', (details) => {
+      const el = audioRef.current;
+      if (!el) return;
+      const limit = Number.isFinite(el.duration) ? el.duration : el.currentTime + (details.seekOffset ?? 15);
+      el.currentTime = Math.min(limit, el.currentTime + (details.seekOffset ?? 15));
+      setCurrentTime(el.currentTime);
+    });
+    setHandler('seekto', (details) => {
+      const el = audioRef.current;
+      if (!el || details.seekTime === undefined || !Number.isFinite(details.seekTime)) return;
+      const durationNow = Number.isFinite(el.duration) ? el.duration : details.seekTime;
+      el.currentTime = Math.max(0, Math.min(details.seekTime, durationNow));
+      setCurrentTime(el.currentTime);
+    });
+    setHandler('stop', () => {
+      const el = audioRef.current;
+      if (!el) return;
+      el.pause();
+      el.currentTime = 0;
+      setCurrentTime(0);
+      setIsPlaying(false);
+      setHasStartedAudio(false);
+      setPausedFromFloating(false);
+    });
+
+    return () => { clearSession(); };
+  }, [mediaActive, mediaTitle, mediaDay, lang]);
+
+  useEffect(() => {
+    if (!('mediaSession' in navigator)) return;
+    const session = navigator.mediaSession;
+    if (!mediaActive) {
+      try { session.playbackState = 'none'; } catch { }
+      return;
+    }
+    try { session.playbackState = isPlaying ? 'playing' : 'paused'; } catch { }
+    const el = audioRef.current;
+    const dur = el && Number.isFinite(el.duration) ? el.duration : duration;
+    const pos = el ? el.currentTime : currentTime;
+    if (dur > 0 && Number.isFinite(dur) && pos <= dur) {
+      try {
+        session.setPositionState({
+          duration: dur,
+          playbackRate: el?.playbackRate || 1,
+          position: Math.max(0, pos),
+        });
+      } catch { }
+    }
+  }, [mediaActive, isPlaying, currentTime, duration]);
+
   const showFloatingAudio = isPlaying || (hasStartedAudio && pausedFromFloating);
 
   const toggleFloatingPlay = () => {
