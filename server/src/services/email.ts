@@ -4,6 +4,9 @@ import pool from '../db/pool.js';
 
 dotenv.config();
 
+const DEFAULT_EMAIL_FROM = 'Syro Malabar Catholic Mission | No Reply <no-reply@columbuschurch.org>';
+const DEFAULT_EMAIL_VERIFY_URL = 'https://smymverify.tesarsoft.com';
+
 // Get the application base URL from environment or default to localhost for dev
 const getAppUrl = (host?: string) => {
   if (process.env.APP_URL) return process.env.APP_URL;
@@ -11,18 +14,83 @@ const getAppUrl = (host?: string) => {
   return 'http://localhost:5173';
 };
 
-const transporter = nodemailer.createTransport({
-  host: process.env.EMAIL_HOST,
-  port: parseInt(process.env.EMAIL_PORT || '587'),
-  secure: (process.env.EMAIL_PORT === '465'),
-  auth: {
-    user: process.env.EMAIL_USER,
-    pass: process.env.EMAIL_PASS,
-  },
-  tls: {
-    rejectUnauthorized: false
+// Verification and password reset links open in the browser on this host,
+// which the apps don't claim as a universal / app link.
+const getEmailVerifyUrl = () =>
+  (process.env.EMAIL_VERIFY_URL?.trim() || DEFAULT_EMAIL_VERIFY_URL).replace(/\/+$/, '');
+
+const getEmailFrom = () => process.env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
+
+let transporter: nodemailer.Transporter | null = null;
+
+const getTransporter = () => {
+  if (!transporter) {
+    transporter = nodemailer.createTransport({
+      host: process.env.EMAIL_HOST,
+      port: parseInt(process.env.EMAIL_PORT || '587'),
+      secure: (process.env.EMAIL_PORT === '465'),
+      auth: {
+        user: process.env.EMAIL_USER,
+        pass: process.env.EMAIL_PASS,
+      },
+      tls: {
+        rejectUnauthorized: false
+      }
+    });
   }
-});
+  return transporter;
+};
+
+interface MailMessage {
+  to: string;
+  subject: string;
+  html: string;
+}
+
+// Sends through the Resend HTTP API. Throws with the full error Resend returned.
+const sendWithResend = async (apiKey: string, message: MailMessage) => {
+  const response = await fetch('https://api.resend.com/emails', {
+    method: 'POST',
+    headers: {
+      'Authorization': `Bearer ${apiKey}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      from: getEmailFrom(),
+      to: [message.to],
+      subject: message.subject,
+      html: message.html,
+    }),
+    signal: AbortSignal.timeout(15000),
+  });
+
+  const body = await response.text();
+  let data: any = null;
+  try {
+    data = body ? JSON.parse(body) : null;
+  } catch {
+    data = null;
+  }
+
+  if (!response.ok) {
+    const detail = data?.message || body || response.statusText;
+    const name = data?.name ? ` ${data.name}` : '';
+    throw new Error(`Resend API returned ${response.status}${name}: ${detail}`);
+  }
+
+  return data?.id as string | undefined;
+};
+
+// Uses Resend when RESEND_API_KEY is set, otherwise falls back to SMTP.
+const sendMail = async (message: MailMessage) => {
+  const apiKey = process.env.RESEND_API_KEY?.trim();
+  if (apiKey) {
+    const id = await sendWithResend(apiKey, message);
+    console.log(`Sent "${message.subject}" to ${message.to} via Resend${id ? ` (id ${id})` : ''}`);
+    return;
+  }
+  await getTransporter().sendMail({ from: getEmailFrom(), ...message });
+};
 
 const logNotification = async (userId: string | null, type: string, recipient: string, content: any, status: string, error?: string) => {
   try {
@@ -40,11 +108,10 @@ export const sendVerificationEmail = async (email: string, token: string, host?:
   // If development mode and using separate frontend/backend ports, ensure we point to frontend
   // Note: The actual verification endpoint is on the API, but we want to redirect to frontend ultimately.
   // Let's stick to the API endpoint for the actual click, which then redirects.
-  const apiVerificationUrl = `https://smymverify.columbuschurch.org/api/verify-email?token=${token}`;
+  const apiVerificationUrl = `${getEmailVerifyUrl()}/api/verify-email?token=${encodeURIComponent(token)}`;
 
   try {
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM,
+    await sendMail({
       to: email,
       subject: 'Verify Your Email for SMYM Bible Games',
       html: `
@@ -74,8 +141,7 @@ export const sendDailyReminder = async (email: string, name: string, gameType: s
   const gameUrl = `${baseUrl}`; // Just direct them to the home page to play today's game
 
   try {
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM,
+    await sendMail({
       to: email,
       subject: `Daily Challenge Reminder: Time for ${gameType}!`,
       html: `
@@ -103,11 +169,10 @@ export const sendDailyReminder = async (email: string, name: string, gameType: s
 // ADDED: Password reset email
 export const sendPasswordResetEmail = async (email: string, token: string, host?: string) => {
   const baseUrl = getAppUrl(host);
-  const resetUrl = `https://smymverify.columbuschurch.org/api/reset-password?token=${token}`;
+  const resetUrl = `${getEmailVerifyUrl()}/api/reset-password?token=${encodeURIComponent(token)}`;
 
   try {
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM,
+    await sendMail({
       to: email,
       subject: 'Password Reset Request for SMYM Bible Games',
       html: `
@@ -138,8 +203,7 @@ export const sendAccountDeletionRequestEmail = async (userEmail: string, userId:
   const adminEmail = process.env.ADMIN_EMAIL || 'me@isaacdomini.com'; // Admin's email address
 
   try {
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM,
+    await sendMail({
       to: adminEmail,
       subject: '[ACTION REQUIRED] Account Deletion Request for SMYM Bible Games',
       html: `
@@ -173,8 +237,7 @@ export const sendTicketCreatedEmail = async (userEmail: string, ticketId: string
   const ticketUrl = `${baseUrl}/support/ticket/${ticketId}`;
 
   try {
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM,
+    await sendMail({
       to: userEmail,
       subject: `Support Ticket Created: #${ticketId}`,
       html: `
@@ -209,8 +272,7 @@ export const sendAdminTicketNotification = async (ticketId: string, userEmail: s
   const adminEmail = 'contact@tesarsoft.com';
 
   try {
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM,
+    await sendMail({
       to: adminEmail,
       subject: `[New Ticket] #${ticketId} from ${userEmail}`,
       html: `
@@ -240,8 +302,7 @@ export const sendCheatingAlert = async (userEmail: string, userName: string, det
   const adminEmail = process.env.ADMIN_EMAIL || 'me@isaacdomini.com'; // Admin's email address
 
   try {
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM,
+    await sendMail({
       to: adminEmail,
       subject: `[CHEATING ALERT] User ${userName} detected using DevTools`,
       html: `
@@ -274,8 +335,7 @@ export const sendAppDeprecationEmail = async (userEmail: string, userId: string)
   const playStoreUrl = 'https://play.google.com/store/apps/details?id=com.tesarsoft.smym.christiangames';
 
   try {
-    await transporter.sendMail({
-      from: process.env.EMAIL_FROM,
+    await sendMail({
       to: userEmail,
       subject: 'Action Required: Update SMYM Christian Games App',
       html: `

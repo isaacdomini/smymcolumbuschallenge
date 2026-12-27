@@ -8,7 +8,7 @@ export const ANDROID_STORE_URL = 'https://play.google.com/store/apps/details?id=
 const DEFAULT_LEGACY_HOSTS = 'youth.columbuschurch.org';
 
 // Hosts that must always serve the app normally, whatever LEGACY_HOSTS says.
-const PROTECTED_HOSTS = ['smymgame.tesarsoft.com', 'localhost', '127.0.0.1', '::1', '[::1]'];
+const PROTECTED_HOSTS = ['smymgame.tesarsoft.com', 'smymverify.tesarsoft.com', 'localhost', '127.0.0.1', '::1', '[::1]'];
 
 const NO_STORE = 'no-cache, no-store, must-revalidate';
 
