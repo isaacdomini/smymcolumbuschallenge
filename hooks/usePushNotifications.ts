@@ -3,7 +3,8 @@ import { useAuth } from './useAuth';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications, Token, PushNotificationSchema, ActionPerformed } from '@capacitor/push-notifications';
 import { apiFetch } from '../services/api';
-import { getDeviceId, rememberPushTarget, getPushAuthHeaders } from './pushDevice';
+import { getDeviceId, rememberPushTarget, getPushAuthHeaders, enqueueDeviceWrite, getPushSessionEpoch } from './pushDevice';
+import { storage } from '../utils/storage';
 
 const VITE_API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -24,12 +25,29 @@ function urlBase64ToUint8Array(base64String: string) {
 
 /** POST a subscription/token. Sends the login token when present so the server can bind it to the user; otherwise registers as a guest via deviceId. */
 async function postSubscription(payload: Record<string, unknown>, userId: string | null) {
-    const deviceId = await getDeviceId();
-    const headers = await getPushAuthHeaders();
-    return apiFetch(`${VITE_API_URL}/subscribe`, {
-        method: 'POST',
-        headers,
-        body: JSON.stringify({ ...payload, deviceId, ...(userId ? { userId } : {}) })
+    const epoch = getPushSessionEpoch();
+    let tokenAtStart: string | null = null;
+    try { tokenAtStart = await storage.get('token'); } catch { }
+    return enqueueDeviceWrite(async () => {
+        let tokenNow: string | null = null;
+        try { tokenNow = await storage.get('token'); } catch { }
+        // A logout or a different login happened before this write ran.
+        if (epoch !== getPushSessionEpoch() || tokenNow !== tokenAtStart) {
+            return new Response(JSON.stringify({ message: 'Skipped stale subscription update' }), { status: 409 });
+        }
+        const deviceId = await getDeviceId();
+        const headers = await getPushAuthHeaders();
+        // Re-check after reading headers, still before the request goes out.
+        let tokenBeforeSend: string | null = null;
+        try { tokenBeforeSend = await storage.get('token'); } catch { }
+        if (epoch !== getPushSessionEpoch() || tokenBeforeSend !== tokenAtStart) {
+            return new Response(JSON.stringify({ message: 'Skipped stale subscription update' }), { status: 409 });
+        }
+        return apiFetch(`${VITE_API_URL}/subscribe`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ ...payload, deviceId, ...(userId && tokenAtStart ? { userId } : {}) })
+        });
     });
 }
 

@@ -310,10 +310,12 @@ export const logout = (): void => {
 // --- PASSKEY (WebAuthn) API ---
 
 /** Check if a user (by email) has any registered passkeys */
-export const passkeyHasPasskey = async (email: string): Promise<boolean> => {
+export const passkeyHasPasskey = async (): Promise<boolean> => {
     if (USE_MOCK_DATA) return false;
     try {
-        const response = await apiFetch(`${API_BASE_URL}/passkey/has-passkey?email=${encodeURIComponent(email)}`);
+        const response = await apiFetch(`${API_BASE_URL}/passkey/has-passkey`, {
+            headers: await getAuthHeaders(),
+        });
         if (!response.ok) return false;
         const data = await response.json();
         return data.hasPasskey === true;

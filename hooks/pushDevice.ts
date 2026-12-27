@@ -49,11 +49,30 @@ export const getPushAuthHeaders = async (): Promise<Record<string, string>> => {
   return headers;
 };
 
+
+// Serialize subscription writes and logout detaches for this device so an
+// in-flight /subscribe cannot finish after detach and restore the old user.
+let deviceWriteQueue: Promise<void> = Promise.resolve();
+let pushSessionEpoch = 0;
+
+export const bumpPushSessionEpoch = (): void => {
+  pushSessionEpoch += 1;
+};
+
+export const getPushSessionEpoch = (): number => pushSessionEpoch;
+
+export const enqueueDeviceWrite = <T>(work: () => Promise<T>): Promise<T> => {
+  const run = deviceWriteQueue.then(work, work);
+  deviceWriteQueue = run.then(() => undefined, () => undefined);
+  return run;
+};
+
 /**
  * On logout, turn this device's subscription back into a guest subscription
  * (user_id = NULL) so it stops receiving the previous user's personal reminders.
  */
 export const detachPushDevice = async (): Promise<void> => {
+  return enqueueDeviceWrite(async () => {
   try {
     const [deviceId, token, endpoint] = await Promise.all([
       storage.get('device-id'),
@@ -79,6 +98,7 @@ export const detachPushDevice = async (): Promise<void> => {
   } catch (err) {
     console.error('Failed to detach push subscription on logout:', err);
   }
+  });
 };
 
 // Logout cleanups currently running (push detach + clearing the stored session).

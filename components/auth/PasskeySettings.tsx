@@ -18,7 +18,7 @@ function formatCreated(value: string | null): string {
   return d.toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
 }
 
-const PasskeySettings: React.FC = () => {
+const PasskeySettings: React.FC<{ locationPath?: string }> = ({ locationPath }) => {
   const { passkeySupported, registerPasskey } = useAuth();
   const [passkeys, setPasskeys] = useState<PasskeyCredential[]>([]);
   const [loading, setLoading] = useState(true);
@@ -41,11 +41,15 @@ const PasskeySettings: React.FC = () => {
 
   useEffect(() => { load(); }, [load]);
 
+  const routeHash = (locationPath && locationPath.includes('#'))
+    ? locationPath.slice(locationPath.indexOf('#'))
+    : (typeof window !== 'undefined' ? window.location.hash : '');
+
   useEffect(() => {
-    if (window.location.hash === '#passkeys') {
+    if (routeHash === '#passkeys' || window.location.hash === '#passkeys') {
       document.getElementById('passkeys')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
-  }, [loading]);
+  }, [loading, routeHash, locationPath]);
 
   const handleAdd = async () => {
     setBusy(true);

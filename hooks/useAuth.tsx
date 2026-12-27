@@ -2,7 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useCa
 import { User } from '@/types';
 import * as api from '@/services/api';
 import { storage } from '@/utils/storage';
-import { detachPushDevice, trackLogoutCleanup, waitForLogoutCleanup } from './pushDevice';
+import { detachPushDevice, trackLogoutCleanup, waitForLogoutCleanup, bumpPushSessionEpoch } from './pushDevice';
 import { jwtDecode } from "jwt-decode";
 import {
   startRegistration,
@@ -125,6 +125,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
 
       console.log("Forced logout event received, clearing session.");
+      bumpPushSessionEpoch();
       await trackLogoutCleanup((async () => {
         await detachPushDevice();
 
@@ -193,6 +194,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const logout = useCallback(async () => {
     api.logout();
+    bumpPushSessionEpoch();
     const tokenAtLogout = await storage.get('token');
     await trackLogoutCleanup((async () => {
       await detachPushDevice();

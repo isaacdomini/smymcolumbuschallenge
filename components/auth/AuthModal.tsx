@@ -69,7 +69,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
         }
 
         // After successful password login, offer passkey setup if they don't have one yet
-        if (passkeySupported && !(await passkeyHasPasskey(email))) {
+        if (passkeySupported && !(await passkeyHasPasskey())) {
           setShowPasskeyPrompt(true);
         } else {
           onClose();
