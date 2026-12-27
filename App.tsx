@@ -803,7 +803,9 @@ const MainContent: React.FC = () => {
               }
               navigate={navigate}
             />
-            <LeaderboardWrapper challengeId={!challengeStarted && challenge.previousChallengeId ? challenge.previousChallengeId : challenge.id} />
+            {user && (
+              <LeaderboardWrapper challengeId={!challengeStarted && challenge.previousChallengeId ? challenge.previousChallengeId : challenge.id} />
+            )}
           </>
         ) : null}
         {user?.isAdmin && (

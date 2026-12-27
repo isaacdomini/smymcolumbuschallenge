@@ -584,7 +584,9 @@ export const getLeaderboard = async (challengeId: string): Promise<(GameSubmissi
             mistakes: 0,
         }));
     } else {
-        const response = await apiFetch(`${API_BASE_URL}/challenge/${challengeId}/leaderboard`);
+        const response = await apiFetch(`${API_BASE_URL}/challenge/${challengeId}/leaderboard`, {
+            headers: await getAuthHeaders(),
+        });
         if (!response.ok) {
             throw new Error('Failed to fetch leaderboard');
         }

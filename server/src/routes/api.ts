@@ -2279,7 +2279,7 @@ router.get('/submissions/user/:userId/game/:gameId', async (req: Request, res: R
   }
 });
 
-router.get('/challenge/:challengeId/leaderboard', async (req: Request, res: Response) => {
+router.get('/challenge/:challengeId/leaderboard', authenticateToken, async (req: Request, res: Response) => {
   try {
     const { challengeId } = req.params;
     const result = await pool.query(
