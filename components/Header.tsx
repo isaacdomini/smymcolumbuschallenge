@@ -195,7 +195,7 @@ const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate })
                                         <div className="absolute top-full right-0 mt-3 w-60 bg-blue-600 text-white p-3 rounded-lg shadow-xl z-50 animate-fade-in">
                                             <div className="absolute top-0 right-3 -mt-2 border-4 border-transparent border-b-blue-600"></div>
                                             <p className="text-sm font-medium mb-2">
-                                                Never miss a daily reflection! Click the bell to enable notifications on this device.
+                                                Never miss the daily Bible in a Year reading! Click the bell to enable notifications on this device.
                                             </p>
                                             <button
                                                 onClick={handleDismissPopup}

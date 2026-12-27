@@ -278,12 +278,12 @@ export const initScheduler = () => {
         timezone: 'America/New_York'
     });
 
-    // Daily Reflection Reminder at 8:00 AM Eastern Time (all subscribed devices, guests included)
+    // Daily Bible in a Year reading & reflection reminder at 8:00 AM Eastern Time (all subscribed devices, guests included)
     cron.schedule('0 8 * * *', async () => {
         try {
             await runDailyReflectionReminderJob();
         } catch (err) {
-            console.error('[ReflectionReminder] Error in daily reflection reminder job:', err);
+            console.error('[ReadingReminder] Error in daily Bible in a Year reading reminder job:', err);
         }
     }, {
         scheduled: true,

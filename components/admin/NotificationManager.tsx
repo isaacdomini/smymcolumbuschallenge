@@ -107,11 +107,11 @@ const NotificationManager: React.FC = () => {
         try {
             const result = await triggerReflectionReminders(user.id);
             setReflectionStatus({
-                text: `✓ Reflection reminder sent to ${result.result?.devicesNotified ?? '?'} device(s).`,
+                text: `✓ Bible in a Year reading reminder sent to ${result.result?.devicesNotified ?? '?'} device(s).`,
                 type: 'success',
             });
         } catch (err: any) {
-            setReflectionStatus({ text: err.message || 'Failed to trigger reflection reminder.', type: 'error' });
+            setReflectionStatus({ text: err.message || 'Failed to trigger Bible in a Year reading reminder.', type: 'error' });
         } finally {
             setIsTriggeringReflection(false);
         }
@@ -329,15 +329,15 @@ const NotificationManager: React.FC = () => {
                 </div>
             </div>
 
-            {/* ── Daily Reflection Reminder ────────────────────────────── */}
+            {/* ── Bible in a Year Reading Reminder ────────────────────────────── */}
             <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
                 <div className="px-6 py-4 border-b border-gray-700 flex items-center gap-3">
                     <span className="text-2xl">📖</span>
                     <div>
-                        <h2 className="text-lg font-bold text-white">Daily Reflection Reminder</h2>
+                        <h2 className="text-lg font-bold text-white">Bible in a Year Reading Reminder</h2>
                         <p className="text-sm text-gray-400">
                             Normally runs automatically at <strong className="text-gray-300">8:00 AM</strong> ET.
-                            Invites every subscribed device, including guests, to read today's reflection.
+                            Invites every subscribed device, including guests, to read today's Bible in a Year daily reading and reflection.
                         </p>
                     </div>
                 </div>

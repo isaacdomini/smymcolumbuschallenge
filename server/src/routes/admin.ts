@@ -841,14 +841,14 @@ router.post('/scheduler/run-reminders', async (req: Request, res: Response) => {
     }
 });
 
-// Manually trigger the daily reflection reminder (all subscribed devices, including guests)
+// Manually trigger the daily Bible in a Year reading reminder (all subscribed devices, including guests)
 router.post('/scheduler/run-reflection-reminders', async (req: Request, res: Response) => {
     try {
-        console.log('Manual reflection reminder trigger invoked by admin.');
+        console.log('Manual Bible in a Year reading reminder trigger invoked by admin.');
         const result = await runDailyReflectionReminderJob();
-        res.json({ message: 'Reflection reminder job completed', result });
+        res.json({ message: 'Bible in a Year reading reminder job completed', result });
     } catch (error) {
-        console.error('Error running manual reflection reminder job:', error);
+        console.error('Error running manual Bible in a Year reading reminder job:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });
