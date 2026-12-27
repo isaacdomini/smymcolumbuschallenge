@@ -101,6 +101,43 @@ const migrations = [
   `ALTER TABLE push_subscriptions DROP CONSTRAINT IF EXISTS unique_device_token`,
   `ALTER TABLE push_subscriptions ADD CONSTRAINT unique_device_token UNIQUE (device_token)`,
 
+  // Guest push subscriptions: allow rows without a user, keyed by a per-install device id
+  `ALTER TABLE push_subscriptions ALTER COLUMN user_id DROP NOT NULL`,
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS device_id VARCHAR(64)`,
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
+  `CREATE INDEX IF NOT EXISTS idx_push_subscriptions_device_id ON push_subscriptions (device_id)`,
+
+  // Bible in a Year reading progress per user
+  `CREATE TABLE IF NOT EXISTS bible_reading_completions (
+    user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 365),
+    completed_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (user_id, day_number)
+  )`,
+
+  // Per-user Bible in a Year reminder preferences (missing row = defaults: enabled, 7 AM and 7 PM ET)
+  `CREATE TABLE IF NOT EXISTS user_reading_preferences (
+    user_id VARCHAR(255) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    reading_reminders_enabled BOOLEAN NOT NULL DEFAULT true,
+    morning_reminder_hour INTEGER DEFAULT 7 CHECK (morning_reminder_hour BETWEEN 0 AND 23),
+    evening_reminder_hour INTEGER DEFAULT 19 CHECK (evening_reminder_hour BETWEEN 0 AND 23),
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+
+  // Dedupe log so the hourly reminder job never sends the same slot twice in a day
+  `CREATE TABLE IF NOT EXISTS reading_reminder_dispatches (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(255) REFERENCES users(id) ON DELETE CASCADE,
+    reading_date DATE NOT NULL,
+    slot VARCHAR(20) NOT NULL,
+    sent_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  // Guest reminders are claimed per guest subscription so one guest's success doesn't block retrying another.
+  // Existing guest rows keep recipient_key NULL and still mean "all guests for that day".
+  `ALTER TABLE reading_reminder_dispatches ADD COLUMN IF NOT EXISTS recipient_key TEXT`,
+  `DROP INDEX IF EXISTS idx_reading_reminder_dispatches_unique`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS idx_reading_reminder_dispatches_recipient_unique ON reading_reminder_dispatches ((COALESCE(user_id, '__guest__')), (COALESCE(recipient_key, '')), reading_date, slot)`,
+
 
   // Indexes
   `CREATE INDEX IF NOT EXISTS idx_games_challenge_id ON games(challenge_id)`,
@@ -250,6 +287,29 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
    SELECT id, 'default', CASE WHEN is_admin THEN 'admin' ELSE 'member' END
    FROM users
    ON CONFLICT (user_id, group_id) DO NOTHING`,
+
+  // Passkey credentials table
+  `CREATE TABLE IF NOT EXISTS passkey_credentials (
+    id TEXT PRIMARY KEY,
+    user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    public_key TEXT NOT NULL,
+    counter BIGINT NOT NULL DEFAULT 0,
+    transports JSONB,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_passkey_credentials_user_id ON passkey_credentials(user_id)`,
+
+  // Passkey challenges table (temporary, TTL enforced by expires_at)
+  `CREATE TABLE IF NOT EXISTS passkey_challenges (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(255) REFERENCES users(id) ON DELETE CASCADE,
+    challenge TEXT NOT NULL UNIQUE,
+    type VARCHAR(20) NOT NULL,
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    expires_at TIMESTAMP NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_passkey_challenges_challenge ON passkey_challenges(challenge)`,
+  `CREATE INDEX IF NOT EXISTS idx_passkey_challenges_expires_at ON passkey_challenges(expires_at)`,
 
   // Add public/private visibility to groups
   `ALTER TABLE groups ADD COLUMN IF NOT EXISTS is_public BOOLEAN DEFAULT false`,

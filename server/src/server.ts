@@ -5,10 +5,13 @@ import rateLimit from 'express-rate-limit';
 import apiRoutes from './routes/api.js';
 import adminRoutes from './routes/admin.js';
 import groupsRoutes from './routes/groups.js';
+import passkeyRoutes from './routes/passkey.js';
+import dailyReadingRoutes from './routes/dailyReading.js';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { initScheduler } from './scheduler.js';
 import { visitLogger } from './middleware/logger.js';
+import { legacyHostMiddleware } from './middleware/legacyHost.js';
 
 dotenv.config();
 
@@ -29,6 +32,9 @@ const limiter = rateLimit({
 });
 
 app.use(cors());
+
+// Old domain (youth.columbuschurch.org): upgrade page, 426 for the API, self-unregistering service worker.
+app.use(legacyHostMiddleware);
 app.use(express.json());
 app.use(visitLogger);
 
@@ -37,6 +43,8 @@ app.use('/api', limiter);
 // Routes
 app.use('/api/admin', adminRoutes);
 app.use('/api/groups', groupsRoutes);
+app.use('/api/passkey', passkeyRoutes);
+app.use('/api', dailyReadingRoutes);
 app.use('/api', apiRoutes);
 
 if (process.env.NODE_ENV !== 'development') {

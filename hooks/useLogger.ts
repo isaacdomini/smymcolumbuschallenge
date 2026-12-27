@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { useAuth } from './useAuth';
+import { apiFetch } from '../services/api';
 
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -9,7 +10,7 @@ export const useLogger = () => {
     useEffect(() => {
         const logView = async () => {
             try {
-                await fetch(`${API_BASE_URL}/log`, {
+                await apiFetch(`${API_BASE_URL}/log`, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
                     body: JSON.stringify({

@@ -4,6 +4,7 @@ import { BannerMessage } from '@/components/BannerMessage';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { useLogger } from './hooks/useLogger';
 import Header from './components/Header';
+import AttributionFooter from './components/AttributionFooter';
 import Countdown from './components/dashboard/Countdown';
 import Leaderboard from './components/dashboard/Leaderboard';
 import SupportForm from './components/SupportForm';
@@ -35,6 +36,8 @@ import { getGameName } from './utils/game';
 import ScoringCriteria from './components/dashboard/ScoringCriteria';
 import AddToHomeScreen from './components/ui/AddToHomeScreen';
 import DailyMessage from './components/dashboard/DailyMessage';
+const DailyReading = lazy(() => import('./components/dashboard/DailyReading'));
+const BibleInAYearPage = lazy(() => import('./components/dashboard/BibleInAYearPage'));
 import MaintenanceScreen from './components/MaintenanceScreen';
 import { Capacitor } from '@capacitor/core';
 // Import Style enum along with StatusBar
@@ -430,8 +433,12 @@ const MainContent: React.FC = () => {
   }, []);
 
 
-  const navigate = useCallback((path: string, state?: any) => {
-    window.history.pushState(state || {}, '', path);
+  const navigate = useCallback((path: string, state?: any, options?: { replace?: boolean }) => {
+    if (options?.replace) {
+      window.history.replaceState(state || {}, '', path);
+    } else {
+      window.history.pushState(state || {}, '', path);
+    }
     setLocationPath(path);
   }, []);
 
@@ -571,6 +578,9 @@ const MainContent: React.FC = () => {
     if (isMaintenance) {
       return <MaintenanceScreen />;
     }
+    if (locationPath === '/bible-in-a-year' || locationPath.startsWith('/bible-in-a-year/') || locationPath.startsWith('/bible-in-a-year?')) {
+      return <BibleInAYearPage navigate={navigate} locationPath={locationPath} />;
+    }
     if (locationPath.startsWith('/reset-password')) {
       return <ResetPassword />;
     }
@@ -581,7 +591,7 @@ const MainContent: React.FC = () => {
       return <DeleteAccount onBack={() => navigate('/')} />;
     }
     if (locationPath.startsWith('/profile')) {
-      return <Profile onBack={() => navigate('/')} />;
+      return <Profile onBack={() => navigate('/')} locationPath={locationPath} />;
     }
     if (locationPath.startsWith('/message-viewer')) {
       return <LongTextPage navigate={navigate} />;
@@ -609,8 +619,18 @@ const MainContent: React.FC = () => {
       return <TicketStatus ticketId={ticketId} />;
     }
     if (isLoading) return <div className="text-center p-10">Loading Challenge...</div>;
-    if (error) return <div className="text-center p-10 text-red-400">{error}</div>;
-    if (!challenge) return <div className="text-center p-10">No active challenge found.</div>;
+    if (error) return (
+      <div>
+        <DailyReading navigate={navigate} />
+        <div className="text-center p-10 text-red-400">{error}</div>
+      </div>
+    );
+    if (!challenge) return (
+      <div>
+        <DailyReading navigate={navigate} />
+        <div className="text-center p-10">No active challenge found.</div>
+      </div>
+    );
     if (locationPath.startsWith('/game/')) {
       if (!user) { navigate('/'); return null; }
       const gameId = locationPath.split('/')[2];
@@ -717,6 +737,7 @@ const MainContent: React.FC = () => {
     }
     return (
       <div>
+        <DailyReading navigate={navigate} />
         {!user && challengeStarted && <ChallengeIntro />}
         {!challengeStarted && challenge ? (
           <>
@@ -787,7 +808,9 @@ const MainContent: React.FC = () => {
               }
               navigate={navigate}
             />
-            <LeaderboardWrapper challengeId={!challengeStarted && challenge.previousChallengeId ? challenge.previousChallengeId : challenge.id} />
+            {user && (
+              <LeaderboardWrapper challengeId={!challengeStarted && challenge.previousChallengeId ? challenge.previousChallengeId : challenge.id} />
+            )}
           </>
         ) : null}
         {user?.isAdmin && (
@@ -871,6 +894,7 @@ const MainContent: React.FC = () => {
               {renderContent()}
             </Suspense>
           </ChunkErrorBoundary>
+          <AttributionFooter />
         </main>
 
         <AddToHomeScreen />

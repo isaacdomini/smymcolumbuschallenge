@@ -1,0 +1,2 @@
+app_identifier("com.tesarsoft.smym.biblegames")
+team_id(ENV["APPLE_TEAM_ID"] || "9U7QNFPALD")

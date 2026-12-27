@@ -4,10 +4,12 @@ import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { sendVerificationEmail, sendPasswordResetEmail, sendAccountDeletionRequestEmail, sendTicketCreatedEmail, sendAdminTicketNotification, sendCheatingAlert, sendAppDeprecationEmail } from '../services/email.js'; // Added new email function
-import { getVapidPublicKey, saveSubscription } from '../services/push.js';
+import { getVapidPublicKey, saveSubscription, detachSubscription } from '../services/push.js';
 import { manualLog, getClientIp } from '../middleware/logger.js';
 import { getFeatureFlag } from '../utils/featureFlags.js';
 import { authenticateToken, authenticateOptional } from '../middleware/auth.js';
+import { getCompletedDays, setDayCompleted, getReadingPreferences, updateReadingPreferences, TOTAL_READING_DAYS } from '../services/bibleReadingProgress.js';
+import { getDailyReading } from '../services/dailyReading.js';
 
 const router = Router();
 if (!process.env.JWT_SECRET) {
@@ -245,28 +247,117 @@ router.post('/log-visit', async (req: Request, res: Response) => {
   }
 });
 
+// --- BIBLE IN A YEAR PROGRESS & REMINDER PREFERENCES ---
+router.get('/bible-reading/progress', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const [completedDays, preferences] = await Promise.all([
+      getCompletedDays(userId),
+      getReadingPreferences(userId),
+    ]);
+    const today = getDailyReading(null);
+    res.json({
+      completedDays,
+      totalDays: TOTAL_READING_DAYS,
+      currentDay: today?.today_day ?? today?.day ?? 1,
+      preferences,
+    });
+  } catch (error) {
+    console.error('Get bible reading progress error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+router.post('/bible-reading/complete', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const dayNumber = Number(req.body?.dayNumber);
+    const completed = req.body?.completed;
+    if (!Number.isInteger(dayNumber) || dayNumber < 1 || dayNumber > TOTAL_READING_DAYS) {
+      return res.status(400).json({ error: `dayNumber must be an integer between 1 and ${TOTAL_READING_DAYS}` });
+    }
+    if (typeof completed !== 'boolean') {
+      return res.status(400).json({ error: 'completed must be true or false' });
+    }
+    const completedDays = await setDayCompleted(userId, dayNumber, completed);
+    res.json({ completedDays, dayNumber, completed });
+  } catch (error) {
+    console.error('Set bible reading completion error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+const parseHour = (value: unknown): number | null | undefined | 'invalid' => {
+  if (value === undefined) return undefined;
+  if (value === null || value === '') return null;
+  const n = Number(value);
+  if (!Number.isInteger(n) || n < 0 || n > 23) return 'invalid';
+  return n;
+};
+
+router.put('/bible-reading/preferences', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user!.id;
+    const enabled = req.body?.readingRemindersEnabled;
+    if (enabled !== undefined && typeof enabled !== 'boolean') {
+      return res.status(400).json({ error: 'readingRemindersEnabled must be true or false' });
+    }
+    const morning = parseHour(req.body?.morningReminderHour);
+    const evening = parseHour(req.body?.eveningReminderHour);
+    if (morning === 'invalid' || evening === 'invalid') {
+      return res.status(400).json({ error: 'Reminder hours must be whole numbers between 0 and 23, or null to turn that reminder off' });
+    }
+    const preferences = await updateReadingPreferences(userId, {
+      readingRemindersEnabled: enabled,
+      morningReminderHour: morning,
+      eveningReminderHour: evening,
+    });
+    res.json({ preferences });
+  } catch (error) {
+    console.error('Update bible reading preferences error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 // --- Push Notification Endpoints ---
 router.get('/vapid-public-key', (req, res) => {
   res.json({ publicKey: getVapidPublicKey() });
 });
 
-router.post('/subscribe', async (req, res) => {
+const cleanDeviceId = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 64) return null;
+  return trimmed;
+};
+
+router.post('/subscribe', authenticateOptional, async (req: Request, res: Response) => {
   try {
     const { userId, subscription, token, platform } = req.body;
+    const deviceId = cleanDeviceId(req.body.deviceId);
 
-    if (!userId) {
-      return res.status(400).json({ error: 'Missing userId' });
+    // Prefer the authenticated user; fall back to body userId for older installed apps.
+    const resolvedUserId: string | null = req.user?.id || (typeof userId === 'string' && userId ? userId : null);
+
+    if (!resolvedUserId && !deviceId) {
+      return res.status(400).json({ error: 'Missing userId or deviceId' });
     }
 
     if (subscription) {
+      if (typeof subscription.endpoint !== 'string' || !subscription.endpoint) {
+        return res.status(400).json({ error: 'Invalid subscription' });
+      }
       // This is a Web Push subscription
-      await saveSubscription(userId, subscription, 'web');
-      res.status(201).json({ message: 'Web subscription saved successfully' });
+      await saveSubscription(resolvedUserId, subscription, 'web', deviceId);
+      res.status(201).json({ message: 'Web subscription saved successfully', guest: !resolvedUserId });
 
     } else if (token && platform) {
+      if (typeof token !== 'string' || (platform !== 'ios' && platform !== 'android')) {
+        return res.status(400).json({ error: 'Invalid token or platform' });
+      }
       // This is a Native Push subscription
-      await saveSubscription(userId, token, platform);
-      res.status(201).json({ message: 'Native subscription saved successfully' });
+      await saveSubscription(resolvedUserId, token, platform, deviceId);
+      res.status(201).json({ message: 'Native subscription saved successfully', guest: !resolvedUserId });
 
     } else {
       return res.status(400).json({ error: 'Missing subscription or token/platform data' });
@@ -279,7 +370,30 @@ router.post('/subscribe', async (req, res) => {
         return res.status(200).json({ message: 'Subscription already exists' });
       }
     }
+    if (error.code === '23503') { // foreign_key_violation: unknown userId
+      return res.status(400).json({ error: 'Unknown userId' });
+    }
     console.error('Subscription error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Called on logout: the device keeps its subscription but is no longer tied to the user,
+// so it becomes a guest subscription (still receives broadcasts and reflection reminders).
+router.post('/push/detach', async (req: Request, res: Response) => {
+  try {
+    const token = typeof req.body?.token === 'string' && req.body.token ? req.body.token : null;
+    const endpoint = typeof req.body?.endpoint === 'string' && req.body.endpoint ? req.body.endpoint : null;
+    const deviceId = cleanDeviceId(req.body?.deviceId);
+
+    if (!token && !endpoint && !deviceId) {
+      return res.status(400).json({ error: 'Missing token, endpoint, or deviceId' });
+    }
+
+    const detached = await detachSubscription({ token, endpoint, deviceId });
+    res.json({ success: true, detached });
+  } catch (error) {
+    console.error('Push detach error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });
@@ -2165,7 +2279,7 @@ router.get('/submissions/user/:userId/game/:gameId', async (req: Request, res: R
   }
 });
 
-router.get('/challenge/:challengeId/leaderboard', async (req: Request, res: Response) => {
+router.get('/challenge/:challengeId/leaderboard', authenticateToken, async (req: Request, res: Response) => {
   try {
     const { challengeId } = req.params;
     const result = await pool.query(

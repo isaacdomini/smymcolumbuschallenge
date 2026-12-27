@@ -2,7 +2,12 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useCa
 import { User } from '@/types';
 import * as api from '@/services/api';
 import { storage } from '@/utils/storage';
+import { detachPushDevice, trackLogoutCleanup, waitForLogoutCleanup, bumpPushSessionEpoch } from './pushDevice';
 import { jwtDecode } from "jwt-decode";
+import {
+  startRegistration,
+  startAuthentication,
+} from '@simplewebauthn/browser';
 
 interface AuthContextType {
   user: User | null;
@@ -13,15 +18,32 @@ interface AuthContextType {
   resetPassword: (token: string, pass: string) => Promise<{ message: string }>;
   isLoading: boolean;
   updateUser: (data: Partial<User>) => Promise<void>;
+  /** Sign in using a registered passkey (biometric/platform authenticator) */
+  loginWithPasskey: () => Promise<void>;
+  /** Register a new passkey for the currently logged-in user */
+  registerPasskey: () => Promise<void>;
+  /** Whether WebAuthn / passkeys are supported on this device */
+  passkeySupported: boolean;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-
+/** Check if WebAuthn is available */
+function checkPasskeySupport(): boolean {
+  try {
+    return (
+      typeof window !== 'undefined' &&
+      typeof window.PublicKeyCredential !== 'undefined'
+    );
+  } catch {
+    return false;
+  }
+}
 
 export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [passkeySupported] = useState<boolean>(checkPasskeySupport);
 
   useEffect(() => {
     const loadUser = async () => {
@@ -90,19 +112,57 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     loadUser();
   }, []);
 
-  const login = async (email: string, pass: string) => {
-    // The API returns the raw DB row, which has snake_case 'is_admin'
-    const rawUser: any = await api.login(email, pass);
-    console.log("RAW USER FROM API:", rawUser); // DEBUG LOG
+  useEffect(() => {
+    const handleForceLogout = async (event: Event) => {
+      const failedToken = (event as CustomEvent<{ token: string | null }>).detail?.token ?? null;
+      const currentToken = await storage.get('token');
 
-    // Map to our frontend User type (camelCase)
+      // A response that was sent without a token, or with a token from an
+      // earlier session, says nothing about the session that's active now.
+      if (!failedToken || (currentToken && failedToken !== currentToken)) {
+        console.log("Ignoring logout event from a stale or unauthenticated request.");
+        return;
+      }
+
+      console.log("Forced logout event received, clearing session.");
+      bumpPushSessionEpoch();
+      await trackLogoutCleanup((async () => {
+        await detachPushDevice();
+
+        // A new login may have completed while detaching. Only clear the session
+        // if the stored token is still the one that failed.
+        const tokenAfterDetach = await storage.get('token');
+        if (tokenAfterDetach && tokenAfterDetach !== failedToken) {
+          console.log("Skipping forced logout: a newer session is active.");
+          return;
+        }
+
+        // Manually clear storage here just in case the state updates don't propagate in time
+        try {
+          await Promise.all([storage.remove('user'), storage.remove('token')]);
+        } catch (e) {
+          console.error("Failed to clear stored session during forced logout", e);
+        }
+        setUser(null);
+      })());
+    };
+
+    window.addEventListener('auth:logout', handleForceLogout);
+    return () => window.removeEventListener('auth:logout', handleForceLogout);
+  }, []);
+
+  /** Helper: persist a raw API user response into state + storage */
+  const persistUser = useCallback(async (rawUser: any) => {
+    // Don't store a new session while a logout is still detaching/clearing,
+    // otherwise that logout could remove the new session right after.
+    await waitForLogoutCleanup();
     let isAdmin = false;
     if (rawUser.token) {
       try {
         const decoded: any = jwtDecode(rawUser.token);
         isAdmin = decoded.isAdmin === true;
       } catch (e) {
-        console.error("Failed to decode token on login", e);
+        console.error("Failed to decode token", e);
       }
     }
 
@@ -110,17 +170,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       id: rawUser.id,
       name: rawUser.name,
       email: rawUser.email,
-      // IMPORTANT: Map is_admin from token payload for security
-      isAdmin: isAdmin,
-      token: rawUser.token // Save the token
+      isAdmin,
+      token: rawUser.token,
     };
-    console.log("MAPPED USER TO SAVE:", userToSave); // DEBUG LOG
 
     setUser(userToSave);
     await storage.set('user', JSON.stringify(userToSave));
     if (rawUser.token) {
       await storage.set('token', rawUser.token);
     }
+  }, []);
+
+  const login = async (email: string, pass: string) => {
+    const rawUser: any = await api.login(email, pass);
+    console.log("RAW USER FROM API:", rawUser);
+    await persistUser(rawUser);
   };
 
   const signup = async (name: string, email: string, pass: string, emailNotifications: boolean): Promise<{ message: string }> => {
@@ -130,9 +194,21 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const logout = useCallback(async () => {
     api.logout();
-    setUser(null);
-    await storage.remove('user');
-    await storage.remove('token');
+    bumpPushSessionEpoch();
+    const tokenAtLogout = await storage.get('token');
+    await trackLogoutCleanup((async () => {
+      await detachPushDevice();
+      // If a new login finished while detaching, leave that session alone.
+      const currentToken = await storage.get('token');
+      if (tokenAtLogout && currentToken && currentToken !== tokenAtLogout) {
+        console.log("Skipping logout cleanup: a newer session is active.");
+        return;
+      }
+      // Clear the stored login token before updating state so the push hook re-registers this device as a guest.
+      await storage.remove('user');
+      await storage.remove('token');
+      setUser(null);
+    })());
   }, []);
 
   const forgotPassword = async (email: string) => {
@@ -150,8 +226,44 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     await storage.set('user', JSON.stringify(newUser));
   };
 
+  /**
+   * Sign in with a passkey.
+   * Opens the native OS passkey picker (Face ID, Touch ID, Windows Hello, etc.)
+   * No email required — uses discoverable / resident key flow.
+   */
+  const loginWithPasskey = useCallback(async () => {
+    // Step 1: get challenge from server
+    const options = await api.passkeyAuthChallenge();
+
+    // Step 2: browser/OS shows biometric prompt
+    const authResponse = await startAuthentication({ optionsJSON: options });
+
+    // Step 3: verify with server, get JWT back
+    const rawUser = await api.passkeyAuthVerify(authResponse);
+
+    await persistUser(rawUser);
+  }, [persistUser]);
+
+  /**
+   * Register a passkey for the given email.
+   * Called after password-based login to layer a passkey on top.
+   */
+  const registerPasskey = useCallback(async () => {
+    // Step 1: get registration options from server (uses the current session token)
+    const options = await api.passkeyRegisterChallenge();
+
+    // Step 2: browser/OS shows biometric enrolment prompt
+    const registrationResponse = await startRegistration({ optionsJSON: options });
+
+    // Step 3: verify with server (also returns a fresh token, but we don't need to re-login)
+    await api.passkeyRegisterVerify(registrationResponse);
+  }, []);
+
   return (
-    <AuthContext.Provider value={{ user, login, signup, logout, forgotPassword, resetPassword, isLoading, updateUser }}>
+    <AuthContext.Provider value={{
+      user, login, signup, logout, forgotPassword, resetPassword,
+      isLoading, updateUser, loginWithPasskey, registerPasskey, passkeySupported,
+    }}>
       {children}
     </AuthContext.Provider>
   );

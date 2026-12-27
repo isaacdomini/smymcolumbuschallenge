@@ -12,7 +12,7 @@ const DailyMessage: React.FC<DailyMessageProps> = ({ message, isBlurred, navigat
   if (!message) return null;
 
   return (
-    <div className="mb-8 bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700 relative">
+    <div id="daily-reflection" className="mb-8 bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700 relative">
       <div className="p-6 text-left">
         <div className={`text-gray-300 text-lg leading-relaxed ${isBlurred ? 'blur-md select-none pointer-events-none' : ''}`}>
           {(() => {

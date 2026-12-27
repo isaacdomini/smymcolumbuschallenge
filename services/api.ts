@@ -4,6 +4,47 @@ import { User, Challenge, Game, GameType, GameSubmission, WordleData, Connection
 const USE_MOCK_DATA = import.meta.env.MODE === 'development';
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
+// --- API FETCH WRAPPER ---
+// Use this instead of fetch() for calls to our API so auth failures are handled
+// in one place, without overriding the global fetch used by other libraries.
+
+/** Pull the bearer token a request was sent with, if any */
+const getRequestToken = (input: RequestInfo | URL, init?: RequestInit): string | null => {
+    try {
+        const headers = new Headers(init?.headers ?? (input instanceof Request ? input.headers : undefined));
+        const auth = headers.get('Authorization');
+        return auth && auth.startsWith('Bearer ') ? auth.slice(7) : null;
+    } catch (e) {
+        return null;
+    }
+};
+
+export const apiFetch = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+    // Remember which session this request belongs to before it goes out
+    const requestToken = getRequestToken(input, init);
+    const response = await fetch(input, init);
+
+    if (response.status === 401 || response.status === 403) {
+        const clonedResponse = response.clone();
+        try {
+            const data = await clonedResponse.json();
+            if (
+                data.error === 'Unauthorized: No token provided' ||
+                data.error === 'Forbidden: Invalid token' ||
+                data.error === 'Unauthorized'
+            ) {
+                // Include the token so a late response from an old session
+                // doesn't log out a newer login (see AuthProvider)
+                window.dispatchEvent(new CustomEvent('auth:logout', { detail: { token: requestToken } }));
+            }
+        } catch (e) {
+            // Ignore parse errors
+        }
+    }
+
+    return response;
+};
+
 // Helper to check if current user is a "test" user (mock data)
 const isTestUser = async (): Promise<boolean> => {
     try {
@@ -186,7 +227,7 @@ export const migrateSession = async (userId: string): Promise<User> => {
 
         throw new Error("User not found");
     } else {
-        const response = await fetch(`${API_BASE_URL}/migrate-session`, {
+        const response = await apiFetch(`${API_BASE_URL}/migrate-session`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ userId }),
@@ -220,7 +261,7 @@ export const login = async (email: string, pass: string): Promise<User> => {
         }
         throw new Error("Invalid credentials");
     } else {
-        const response = await fetch(`${API_BASE_URL}/login`, {
+        const response = await apiFetch(`${API_BASE_URL}/login`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email, password: pass }),
@@ -247,7 +288,7 @@ export const signup = async (name: string, email: string, pass: string, emailNot
         MOCK_USERS.push(newUser);
         return { message: "Signup successful. Please check your email to verify your account. (Mock)" };
     } else {
-        const response = await fetch(`${API_BASE_URL}/signup`, {
+        const response = await apiFetch(`${API_BASE_URL}/signup`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ name, email, password: pass, emailNotifications }),
@@ -266,13 +307,129 @@ export const logout = (): void => {
     // No-op in mock, session is managed client-side
 };
 
+// --- PASSKEY (WebAuthn) API ---
+
+/** Check if a user (by email) has any registered passkeys */
+export const passkeyHasPasskey = async (): Promise<boolean> => {
+    if (USE_MOCK_DATA) return false;
+    try {
+        const response = await apiFetch(`${API_BASE_URL}/passkey/has-passkey`, {
+            headers: await getAuthHeaders(),
+        });
+        if (!response.ok) return false;
+        const data = await response.json();
+        return data.hasPasskey === true;
+    } catch {
+        return false;
+    }
+};
+
+/**
+ * Registration Step 1 — Get options from server for the logged-in user.
+ * Returns the PublicKeyCredentialCreationOptions JSON to pass to the browser.
+ */
+export const passkeyRegisterChallenge = async (): Promise<any> => {
+    const response = await apiFetch(`${API_BASE_URL}/passkey/register-challenge`, {
+        method: 'POST',
+        headers: await getAuthHeaders(),
+    });
+    if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error || 'Failed to start passkey registration');
+    }
+    return await response.json();
+};
+
+/**
+ * Registration Step 2 — Send the browser's credential to the server.
+ * Returns a JWT token + user object on success.
+ */
+export const passkeyRegisterVerify = async (
+    registrationResponse: any
+): Promise<any> => {
+    const response = await apiFetch(`${API_BASE_URL}/passkey/register-verify`, {
+        method: 'POST',
+        headers: await getAuthHeaders(),
+        body: JSON.stringify({ registrationResponse }),
+    });
+    if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error || 'Passkey registration failed');
+    }
+    return await response.json();
+};
+
+/**
+ * Authentication Step 1 — Get challenge options.
+ * Returns PublicKeyCredentialRequestOptions to pass to the browser.
+ */
+export const passkeyAuthChallenge = async (): Promise<any> => {
+    const response = await apiFetch(`${API_BASE_URL}/passkey/authenticate-challenge`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+    });
+    if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error || 'Failed to start passkey authentication');
+    }
+    return await response.json();
+};
+
+/**
+ * Authentication Step 2 — Send the browser's assertion to the server.
+ * Returns a JWT token + user object on success.
+ */
+export const passkeyAuthVerify = async (authenticationResponse: any): Promise<any> => {
+    const response = await apiFetch(`${API_BASE_URL}/passkey/authenticate-verify`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ authenticationResponse }),
+    });
+    if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error || 'Passkey authentication failed');
+    }
+    return await response.json();
+};
+
+export interface PasskeyCredential {
+    id: string;
+    transports: string[] | null;
+    createdAt: string | null;
+}
+
+/** List passkeys registered on the logged-in account */
+export const listPasskeys = async (): Promise<PasskeyCredential[]> => {
+    const response = await apiFetch(`${API_BASE_URL}/passkey/credentials`, {
+        headers: await getAuthHeaders(),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to load passkeys');
+    }
+    const data = await response.json();
+    return Array.isArray(data.credentials) ? data.credentials : [];
+};
+
+/** Remove one passkey from the logged-in account */
+export const deletePasskey = async (id: string): Promise<void> => {
+    const response = await apiFetch(`${API_BASE_URL}/passkey/credentials/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: await getAuthHeaders(),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to remove passkey');
+    }
+};
+
 export const forgotPassword = async (email: string): Promise<{ message: string }> => {
     const useMock = USE_MOCK_DATA; // ONLY use mock data in dev mode
     if (useMock) {
         await simulateDelay(500);
         return { message: 'If an account with that email exists, a password reset link has been sent. (Mock)' };
     } else {
-        const response = await fetch(`${API_BASE_URL}/forgot-password`, {
+        const response = await apiFetch(`${API_BASE_URL}/forgot-password`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email }),
@@ -291,7 +448,7 @@ export const resetPassword = async (token: string, password: string): Promise<{ 
         await simulateDelay(500);
         return { message: 'Password has been reset successfully. You can now log in. (Mock)' };
     } else {
-        const response = await fetch(`${API_BASE_URL}/reset-password`, {
+        const response = await apiFetch(`${API_BASE_URL}/reset-password`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ token, password }),
@@ -314,7 +471,7 @@ export const requestAccountDeletion = async (email: string, password: string): P
         if (!user) throw new Error("Invalid credentials");
         return { message: 'Your account deletion request has been submitted. (Mock)' };
     } else {
-        const response = await fetch(`${API_BASE_URL}/request-deletion`, {
+        const response = await apiFetch(`${API_BASE_URL}/request-deletion`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ email, password }),
@@ -339,7 +496,7 @@ export const getChallenge = async (groupId?: string): Promise<Challenge | null> 
         return MOCK_CHALLENGE;
     } else {
         const params = groupId ? `?groupId=${encodeURIComponent(groupId)}` : '';
-        const response = await fetch(`${API_BASE_URL}/challenge${params}`);
+        const response = await apiFetch(`${API_BASE_URL}/challenge${params}`);
         if (!response.ok) {
             if (response.status === 503) {
                 const err = await response.json().catch(() => ({ error: 'Service Unavailable' }));
@@ -359,7 +516,7 @@ export const getDailyGames = async (challengeId: string): Promise<Game[]> => {
         // Return all games for today in mock
         return MOCK_GAMES.filter(g => g.date.startsWith(today));
     } else {
-        const response = await fetch(`${API_BASE_URL}/challenge/${challengeId}/daily`, {
+        const response = await apiFetch(`${API_BASE_URL}/challenge/${challengeId}/daily`, {
             headers: await getAuthHeaders()
         });
         if (!response.ok) {
@@ -374,7 +531,7 @@ export const getGameById = async (gameId: string): Promise<Game | null> => {
         await simulateDelay(200);
         return MOCK_GAMES.find(g => g.id === gameId) ?? null;
     } else {
-        const response = await fetch(`${API_BASE_URL}/games/${gameId}`, {
+        const response = await apiFetch(`${API_BASE_URL}/games/${gameId}`, {
             headers: await getAuthHeaders()
         });
         if (!response.ok) {
@@ -392,7 +549,7 @@ export const getGamesForChallenge = async (challengeId: string): Promise<Game[]>
         // Updated to return ALL games, irrespective of current date
         return MOCK_GAMES;
     } else {
-        const response = await fetch(`${API_BASE_URL}/challenge/${challengeId}/games`, {
+        const response = await apiFetch(`${API_BASE_URL}/challenge/${challengeId}/games`, {
             headers: await getAuthHeaders()
         });
         if (!response.ok) {
@@ -407,7 +564,7 @@ export const getSubmissionsForUser = async (userId: string, challengeId: string)
         await simulateDelay(200);
         return MOCK_SUBMISSIONS.filter(s => s.userId === userId && s.challengeId === challengeId);
     } else {
-        const response = await fetch(`${API_BASE_URL}/submissions/user/${userId}/challenge/${challengeId}`);
+        const response = await apiFetch(`${API_BASE_URL}/submissions/user/${userId}/challenge/${challengeId}`);
         if (!response.ok) {
             throw new Error('Failed to fetch submissions');
         }
@@ -420,7 +577,7 @@ export const getSubmissionForToday = async (userId: string, gameId: string): Pro
         await simulateDelay(100);
         return MOCK_SUBMISSIONS.find(s => s.userId === userId && s.gameId === gameId) ?? null;
     } else {
-        const response = await fetch(`${API_BASE_URL}/submissions/user/${userId}/game/${gameId}`);
+        const response = await apiFetch(`${API_BASE_URL}/submissions/user/${userId}/game/${gameId}`);
         if (!response.ok) {
             if (response.status === 404) return null;
             const data = await response.json().catch(() => null);
@@ -460,7 +617,9 @@ export const getLeaderboard = async (challengeId: string): Promise<(GameSubmissi
             mistakes: 0,
         }));
     } else {
-        const response = await fetch(`${API_BASE_URL}/challenge/${challengeId}/leaderboard`);
+        const response = await apiFetch(`${API_BASE_URL}/challenge/${challengeId}/leaderboard`, {
+            headers: await getAuthHeaders(),
+        });
         if (!response.ok) {
             throw new Error('Failed to fetch leaderboard');
         }
@@ -591,7 +750,7 @@ export const submitGame = async (payload: SubmitGamePayload): Promise<GameSubmis
         }
     } else {
         // Backend now calculates score, so we just send the raw data
-        const response = await fetch(`${API_BASE_URL}/submit`, {
+        const response = await apiFetch(`${API_BASE_URL}/submit`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify(payload),
@@ -610,7 +769,7 @@ export const getGameState = async (userId: string, gameId: string): Promise<Game
         await simulateDelay(200);
         return MOCK_GAME_PROGRESS.find(p => p.userId === userId && p.gameId === gameId) ?? null;
     } else {
-        const response = await fetch(`${API_BASE_URL}/game-state/user/${userId}/game/${gameId}`);
+        const response = await apiFetch(`${API_BASE_URL}/game-state/user/${userId}/game/${gameId}`);
         if (!response.ok) {
             if (response.status === 404) return null;
             const data = await response.json().catch(() => null);
@@ -639,7 +798,7 @@ export const saveGameState = async (userId: string, gameId: string, gameState: a
         }
         return progress;
     } else {
-        const response = await fetch(`${API_BASE_URL}/game-state/user/${userId}/game/${gameId}`, {
+        const response = await apiFetch(`${API_BASE_URL}/game-state/user/${userId}/game/${gameId}`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ gameState }),
@@ -659,7 +818,7 @@ export const clearGameState = async (userId: string, gameId: string): Promise<vo
             MOCK_GAME_PROGRESS.splice(index, 1);
         }
     } else {
-        const response = await fetch(`${API_BASE_URL}/game-state/user/${userId}/game/${gameId}`, {
+        const response = await apiFetch(`${API_BASE_URL}/game-state/user/${userId}/game/${gameId}`, {
             method: 'DELETE',
         });
         if (!response.ok) {
@@ -680,7 +839,7 @@ export const getAdminStats = async (userId: string): Promise<AdminStats> => {
             upcomingGames: MOCK_GAMES.filter(g => new Date(g.date) > new Date()).length
         };
     }
-    const response = await fetch(`${API_BASE_URL}/admin/stats`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/stats`, {
         headers: await getAuthHeaders(userId)
     });
     if (!response.ok) throw new Error('Failed to fetch admin stats');
@@ -690,7 +849,7 @@ export const getAdminStats = async (userId: string): Promise<AdminStats> => {
 // Feature Flags
 // Feature Flags
 export const getFeatureFlags = async (userId: string) => {
-    const response = await fetch(`${API_BASE_URL}/admin/feature-flags`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/feature-flags`, {
         headers: await getAuthHeaders(userId)
     });
     if (!response.ok) throw new Error('Failed to fetch feature flags');
@@ -699,7 +858,7 @@ export const getFeatureFlags = async (userId: string) => {
 
 export const getPublicFeatureFlags = async () => {
     try {
-        const response = await fetch(`${API_BASE_URL}/feature-flags/public`);
+        const response = await apiFetch(`${API_BASE_URL}/feature-flags/public`);
         if (!response.ok) throw new Error('Failed to fetch public flags');
         return await response.json();
     } catch (error) {
@@ -710,7 +869,7 @@ export const getPublicFeatureFlags = async () => {
 
 export const updateFeatureFlag = async (userId: string, key: string, enabled: boolean) => {
     const headers = await getAuthHeaders(userId);
-    const response = await fetch(`${API_BASE_URL}/admin/feature-flags/${key}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/feature-flags/${key}`, {
         method: 'PUT',
         headers: {
             ...headers as Record<string, string>,
@@ -730,7 +889,7 @@ export const getChallenges = async (userId: string, groupId?: string): Promise<C
         ? `${API_BASE_URL}/admin/challenges?groupId=${groupId}`
         : `${API_BASE_URL}/admin/challenges`;
 
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
         headers: await getAuthHeaders(userId)
     });
     if (!response.ok) throw new Error('Failed to fetch challenges');
@@ -749,7 +908,7 @@ export const createGame = async (userId: string, gameData: any): Promise<void> =
         } as Game);
         return;
     }
-    const response = await fetch(`${API_BASE_URL}/admin/games`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/games`, {
         method: 'POST',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify(gameData)
@@ -762,7 +921,7 @@ export const createGame = async (userId: string, gameData: any): Promise<void> =
 
 export const createChallenge = async (userId: string, challengeData: Partial<Challenge>): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return; // Not implemented for mock
-    const response = await fetch(`${API_BASE_URL}/admin/challenges`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/challenges`, {
         method: 'POST',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify(challengeData)
@@ -775,7 +934,7 @@ export const createChallenge = async (userId: string, challengeData: Partial<Cha
 
 export const updateChallenge = async (userId: string, challengeId: string, challengeData: Partial<Challenge>): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return; // Not implemented for mock
-    const response = await fetch(`${API_BASE_URL}/admin/challenges/${challengeId}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/challenges/${challengeId}`, {
         method: 'PUT',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify(challengeData)
@@ -788,7 +947,7 @@ export const updateChallenge = async (userId: string, challengeId: string, chall
 
 export const deleteChallenge = async (userId: string, challengeId: string): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return; // Not implemented for mock
-    const response = await fetch(`${API_BASE_URL}/admin/challenges/${challengeId}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/challenges/${challengeId}`, {
         method: 'DELETE',
         headers: await getAuthHeaders(userId)
     });
@@ -801,7 +960,7 @@ export const deleteChallenge = async (userId: string, challengeId: string): Prom
 export const updateChallengeWordBank = async (userId: string, challengeId: string, words: string[]): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return; // Not implemented for mock
 
-    const response = await fetch(`${API_BASE_URL}/challenges/${challengeId}/wordbank`, {
+    const response = await apiFetch(`${API_BASE_URL}/challenges/${challengeId}/wordbank`, {
         method: 'PUT',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify({ words })
@@ -815,7 +974,7 @@ export const updateChallengeWordBank = async (userId: string, challengeId: strin
 
 export const getUsers = async (userId: string, limit = 50, offset = 0): Promise<User[]> => {
     if (USE_MOCK_DATA || await isTestUser()) return MOCK_USERS;
-    const response = await fetch(`${API_BASE_URL}/admin/users?limit=${limit}&offset=${offset}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/users?limit=${limit}&offset=${offset}`, {
         headers: await getAuthHeaders(userId)
     });
     if (!response.ok) throw new Error('Failed to fetch users');
@@ -859,7 +1018,7 @@ export const getAdminSubmissions = async (userId: string, limit = 20, offset = 0
 
     const queryParams = new URLSearchParams(params);
 
-    const response = await fetch(`${API_BASE_URL}/admin/submissions?${queryParams}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/submissions?${queryParams}`, {
         headers: await getAuthHeaders(userId)
     });
 
@@ -869,7 +1028,7 @@ export const getAdminSubmissions = async (userId: string, limit = 20, offset = 0
 
 export const updateUserAsAdmin = async (adminUserId: string, targetUserId: string, data: { isAdmin?: boolean, isVerified?: boolean }): Promise<void> => {
     if (USE_MOCK_DATA) return;
-    const response = await fetch(`${API_BASE_URL}/admin/users/${targetUserId}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/users/${targetUserId}`, {
         method: 'PUT',
         headers: await getAuthHeaders(adminUserId),
         body: JSON.stringify(data)
@@ -885,7 +1044,7 @@ export const deleteUserAsAdmin = async (adminUserId: string, targetUserId: strin
         MOCK_USERS.splice(index, 1);
         return;
     }
-    const response = await fetch(`${API_BASE_URL}/admin/users/${targetUserId}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/users/${targetUserId}`, {
         method: 'DELETE',
         headers: await getAuthHeaders(adminUserId)
     });
@@ -900,7 +1059,7 @@ export const updateUserProfile = async (userId: string, data: { name: string }):
         user.name = data.name;
         return user;
     }
-    const response = await fetch(`${API_BASE_URL}/users/${userId}`, {
+    const response = await apiFetch(`${API_BASE_URL}/users/${userId}`, {
         method: 'PUT',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify(data)
@@ -911,7 +1070,7 @@ export const updateUserProfile = async (userId: string, data: { name: string }):
 
 export const reportCheating = async (userId: string, details: string): Promise<void> => {
     try {
-        await fetch(`${API_BASE_URL}/report-cheating`, {
+        await apiFetch(`${API_BASE_URL}/report-cheating`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({ userId, details }),
@@ -931,7 +1090,7 @@ export const deleteUser = async (userId: string): Promise<void> => {
         MOCK_USERS.splice(index, 1);
         return;
     }
-    const response = await fetch(`${API_BASE_URL}/users/${userId}`, {
+    const response = await apiFetch(`${API_BASE_URL}/users/${userId}`, {
         method: 'DELETE',
         headers: await getAuthHeaders(userId)
     });
@@ -940,7 +1099,7 @@ export const deleteUser = async (userId: string): Promise<void> => {
 
 export const getLogs = async (userId: string, limit = 100, offset = 0): Promise<LogEntry[]> => {
     if (USE_MOCK_DATA || await isTestUser()) return [];
-    const response = await fetch(`${API_BASE_URL}/admin/logs?limit=${limit}&offset=${offset}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/logs?limit=${limit}&offset=${offset}`, {
         headers: await getAuthHeaders(userId)
     });
     if (!response.ok) throw new Error('Failed to fetch logs');
@@ -952,7 +1111,7 @@ export const getGames = async (userId: string, challengeId: string): Promise<Gam
         // Return full mock games for test users
         return MOCK_GAMES.filter(g => g.challengeId === challengeId || challengeId === MOCK_CHALLENGE.id);
     }
-    const response = await fetch(`${API_BASE_URL}/admin/games?challengeId=${challengeId}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/games?challengeId=${challengeId}`, {
         headers: await getAuthHeaders(userId)
     });
     if (!response.ok) throw new Error('Failed to fetch games');
@@ -965,7 +1124,7 @@ export const checkAnswer = async (gameId: string, guess: any): Promise<any> => {
         // Mock simple success for testing UI
         return { result: Array(5).fill('correct'), correct: true };
     } else {
-        const response = await fetch(`${API_BASE_URL}/games/${gameId}/check`, {
+        const response = await apiFetch(`${API_BASE_URL}/games/${gameId}/check`, {
             method: 'POST',
             headers: await getAuthHeaders(),
             body: JSON.stringify({ guess })
@@ -981,7 +1140,7 @@ export const deleteGame = async (userId: string, gameId: string, cascade = false
     if (USE_MOCK_DATA || await isTestUser()) return; // Not implemented for mock
 
     const query = cascade ? '?cascade=true' : '';
-    const response = await fetch(`${API_BASE_URL}/admin/games/${gameId}${query}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/games/${gameId}${query}`, {
         method: 'DELETE',
         headers: await getAuthHeaders(userId)
     });
@@ -1030,7 +1189,7 @@ export const getDailyMessage = async (date?: string, groupId?: string): Promise<
     if (date) params.set('date', date);
     if (groupId) params.set('groupId', groupId);
     const query = params.toString() ? `?${params.toString()}` : '';
-    const response = await fetch(`${API_BASE_URL}/daily-message${query}`);
+    const response = await apiFetch(`${API_BASE_URL}/daily-message${query}`);
     if (!response.ok) throw new Error('Failed to fetch daily message');
     return await response.json();
 };
@@ -1058,7 +1217,7 @@ export const getStagingMessages = async (
     if (filters?.groupId) params.set('groupId', filters.groupId);
     if (filters?.status) params.set('status', filters.status);
     const query = params.toString() ? `?${params.toString()}` : '';
-    const response = await fetch(`${API_BASE_URL}/admin/staging-messages${query}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/staging-messages${query}`, {
         headers: await getAuthHeaders(userId)
     });
     if (!response.ok) throw new Error('Failed to fetch staging messages');
@@ -1067,7 +1226,7 @@ export const getStagingMessages = async (
 
 export const generateStagingMessages = async (userId: string, date?: string): Promise<{ message: string; date: string }> => {
     if (USE_MOCK_DATA || await isTestUser()) return { message: 'Mock generation started', date: date || 'tomorrow' };
-    const response = await fetch(`${API_BASE_URL}/admin/staging-messages/generate`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/staging-messages/generate`, {
         method: 'POST',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify({ date })
@@ -1081,7 +1240,7 @@ export const generateStagingMessages = async (userId: string, date?: string): Pr
 
 export const promoteStagingMessage = async (userId: string, stagingId: string, targetDate?: string): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return;
-    const response = await fetch(`${API_BASE_URL}/admin/staging-messages/${stagingId}/promote`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/staging-messages/${stagingId}/promote`, {
         method: 'POST',
         headers: await getAuthHeaders(userId),
         ...(targetDate && { body: JSON.stringify({ targetDate }) })
@@ -1094,7 +1253,7 @@ export const promoteStagingMessage = async (userId: string, stagingId: string, t
 
 export const deleteStagingMessage = async (userId: string, stagingId: string): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return;
-    const response = await fetch(`${API_BASE_URL}/admin/staging-messages/${stagingId}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/staging-messages/${stagingId}`, {
         method: 'DELETE',
         headers: await getAuthHeaders(userId)
     });
@@ -1115,7 +1274,7 @@ export const getStagingGames = async (
     if (filters?.type) params.set('type', filters.type);
     if (filters?.status) params.set('status', filters.status);
     const query = params.toString() ? `?${params.toString()}` : '';
-    const response = await fetch(`${API_BASE_URL}/admin/staging-games${query}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/staging-games${query}`, {
         headers: await getAuthHeaders(userId)
     });
     if (!response.ok) throw new Error('Failed to fetch staging games');
@@ -1124,7 +1283,7 @@ export const getStagingGames = async (
 
 export const generateStagingGames = async (userId: string, types: string[]): Promise<{ message: string; generatedCount: number }> => {
     if (USE_MOCK_DATA || await isTestUser()) return { message: 'Mock generation started', generatedCount: types.length };
-    const response = await fetch(`${API_BASE_URL}/admin/staging-games/generate`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/staging-games/generate`, {
         method: 'POST',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify({ types })
@@ -1138,7 +1297,7 @@ export const generateStagingGames = async (userId: string, types: string[]): Pro
 
 export const promoteStagingGame = async (userId: string, stagingId: string, challengeId: string, date: string): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return;
-    const response = await fetch(`${API_BASE_URL}/admin/staging-games/${stagingId}/promote`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/staging-games/${stagingId}/promote`, {
         method: 'POST',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify({ challengeId, date })
@@ -1151,7 +1310,7 @@ export const promoteStagingGame = async (userId: string, stagingId: string, chal
 
 export const deleteStagingGame = async (userId: string, stagingId: string): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return;
-    const response = await fetch(`${API_BASE_URL}/admin/staging-games/${stagingId}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/staging-games/${stagingId}`, {
         method: 'DELETE',
         headers: await getAuthHeaders(userId)
     });
@@ -1170,7 +1329,7 @@ export const getBannerMessages = async (): Promise<BannerMessage[]> => {
             { id: 1, content: 'Welcome to the Lenten Challenge! (Mock)', type: 'system', active: true, created_at: new Date().toISOString() }
         ];
     }
-    const response = await fetch(`${API_BASE_URL}/banner-messages`, {
+    const response = await apiFetch(`${API_BASE_URL}/banner-messages`, {
         headers: await getAuthHeaders()
     });
     if (!response.ok) throw new Error('Failed to fetch banner messages');
@@ -1182,7 +1341,7 @@ export const dismissBannerMessage = async (id: number): Promise<void> => {
         await simulateDelay(200);
         return;
     }
-    const response = await fetch(`${API_BASE_URL}/banner-messages/${id}/dismiss`, {
+    const response = await apiFetch(`${API_BASE_URL}/banner-messages/${id}/dismiss`, {
         method: 'POST',
         headers: await getAuthHeaders()
     });
@@ -1194,7 +1353,7 @@ export const createBannerMessage = async (userId: string, messageData: { content
         await simulateDelay(300);
         return;
     }
-    const response = await fetch(`${API_BASE_URL}/admin/banner-messages`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/banner-messages`, {
         method: 'POST',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify(messageData)
@@ -1212,7 +1371,7 @@ export const createTicket = async (email: string, issue: string, userId?: string
         await simulateDelay(500);
         return { ticketId: `ticket-${Date.now()}` };
     }
-    const response = await fetch(`${API_BASE_URL}/support/ticket`, {
+    const response = await apiFetch(`${API_BASE_URL}/support/ticket`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email, issue, userId }),
@@ -1239,7 +1398,7 @@ export const getTicket = async (ticketId: string): Promise<{ ticket: any, notes:
             notes: []
         };
     }
-    const response = await fetch(`${API_BASE_URL}/support/ticket/${ticketId}`);
+    const response = await apiFetch(`${API_BASE_URL}/support/ticket/${ticketId}`);
     if (!response.ok) {
         const err = await response.json();
         throw new Error(err.error || 'Failed to fetch ticket');
@@ -1256,7 +1415,7 @@ export const getAdminTickets = async (userId: string, limit = 50, offset = 0, st
     let url = `${API_BASE_URL}/admin/support/tickets?limit=${limit}&offset=${offset}`;
     if (status) url += `&status=${status}`;
 
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
         headers: await getAuthHeaders(userId)
     });
     if (!response.ok) throw new Error('Failed to fetch tickets');
@@ -1266,7 +1425,7 @@ export const getAdminTickets = async (userId: string, limit = 50, offset = 0, st
 export const addTicketNote = async (userId: string, ticketId: string, note: string): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return;
 
-    const response = await fetch(`${API_BASE_URL}/admin/support/tickets/${ticketId}/notes`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/support/tickets/${ticketId}/notes`, {
         method: 'POST',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify({ note, userId }) // API expects userId in body currently
@@ -1277,7 +1436,7 @@ export const addTicketNote = async (userId: string, ticketId: string, note: stri
 export const updateTicketStatus = async (userId: string, ticketId: string, status: string): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return;
 
-    const response = await fetch(`${API_BASE_URL}/admin/support/tickets/${ticketId}/status`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/support/tickets/${ticketId}/status`, {
         method: 'PATCH',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify({ status })
@@ -1292,7 +1451,7 @@ export const getAllDailyMessages = async (userId: string, groupId?: string): Pro
         ? `${API_BASE_URL}/admin/daily-messages?groupId=${groupId}`
         : `${API_BASE_URL}/admin/daily-messages`;
 
-    const response = await fetch(url, {
+    const response = await apiFetch(url, {
         headers: await getAuthHeaders(userId)
     });
     if (!response.ok) throw new Error('Failed to fetch daily messages');
@@ -1301,7 +1460,7 @@ export const getAllDailyMessages = async (userId: string, groupId?: string): Pro
 
 export const saveDailyMessage = async (userId: string, message: { date: string, content: string, groupIds?: string[] }): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return;
-    const response = await fetch(`${API_BASE_URL}/admin/daily-messages`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/daily-messages`, {
         method: 'POST',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify(message)
@@ -1311,7 +1470,7 @@ export const saveDailyMessage = async (userId: string, message: { date: string, 
 
 export const deleteDailyMessage = async (userId: string, messageId: string): Promise<void> => {
     if (USE_MOCK_DATA || await isTestUser()) return;
-    const response = await fetch(`${API_BASE_URL}/admin/daily-messages/${messageId}`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/daily-messages/${messageId}`, {
         method: 'DELETE',
         headers: await getAuthHeaders(userId)
     });
@@ -1412,7 +1571,7 @@ export const getUserChallenges = async (): Promise<Challenge[]> => {
     if (USE_MOCK_DATA || await isTestUser()) {
         return [MOCK_CHALLENGE];
     }
-    const response = await fetch(`${API_BASE_URL}/user/challenges`, {
+    const response = await apiFetch(`${API_BASE_URL}/user/challenges`, {
         headers: await getAuthHeaders()
     });
     if (!response.ok) {
@@ -1423,7 +1582,7 @@ export const getUserChallenges = async (): Promise<Challenge[]> => {
 
 export const getServerVersion = async (): Promise<{ version: string }> => {
     try {
-        const response = await fetch(`${API_BASE_URL}/version`);
+        const response = await apiFetch(`${API_BASE_URL}/version`);
         if (!response.ok) throw new Error('Failed to fetch version');
         return await response.json();
     } catch (e) {
@@ -1438,7 +1597,7 @@ export const sendAppDeprecationEmailRequest = async (userId: string): Promise<{ 
         await simulateDelay(300);
         return { status: 'sent_now', timestamp: new Date().toISOString() };
     }
-    const response = await fetch(`${API_BASE_URL}/user/deprecation-email`, {
+    const response = await apiFetch(`${API_BASE_URL}/user/deprecation-email`, {
         method: 'POST',
         headers: await getAuthHeaders(userId)
     });
@@ -1452,13 +1611,13 @@ export const sendAppDeprecationEmailRequest = async (userId: string): Promise<{ 
 
 export const sendAdminNotification = async (
     userId: string,
-    payload: { title: string; body: string; url?: string; groupIds?: string[] }
-): Promise<{ message: string; recipients: number | 'all' }> => {
+    payload: { title: string; body: string; url?: string; groupIds?: string[]; audience?: 'all' | 'users' | 'guests' | 'groups' }
+): Promise<{ message: string; recipients: number | 'all' | string; devices?: number; targeted?: number; delivered?: number; failed?: number; audience?: string }> => {
     if (USE_MOCK_DATA || await isTestUser()) {
         await simulateDelay(500);
         return { message: 'Mock notification sent', recipients: 'all' };
     }
-    const response = await fetch(`${API_BASE_URL}/admin/notifications/send`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/notifications/send`, {
         method: 'POST',
         headers: await getAuthHeaders(userId),
         body: JSON.stringify(payload),
@@ -1470,6 +1629,24 @@ export const sendAdminNotification = async (
     return await response.json();
 };
 
+export const triggerReflectionReminders = async (
+    userId: string
+): Promise<{ message: string; result: any }> => {
+    if (USE_MOCK_DATA || await isTestUser()) {
+        await simulateDelay(500);
+        return { message: 'Mock reflection reminders triggered', result: { devicesNotified: 0 } };
+    }
+    const response = await apiFetch(`${API_BASE_URL}/admin/scheduler/run-reflection-reminders`, {
+        method: 'POST',
+        headers: await getAuthHeaders(userId),
+    });
+    if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error || 'Failed to trigger reflection reminders');
+    }
+    return await response.json();
+};
+
 export const triggerDailyReminders = async (
     userId: string
 ): Promise<{ message: string; result: any }> => {
@@ -1477,7 +1654,7 @@ export const triggerDailyReminders = async (
         await simulateDelay(500);
         return { message: 'Mock reminders triggered', result: { skipped: false, usersNotified: 0 } };
     }
-    const response = await fetch(`${API_BASE_URL}/admin/scheduler/run-reminders`, {
+    const response = await apiFetch(`${API_BASE_URL}/admin/scheduler/run-reminders`, {
         method: 'POST',
         headers: await getAuthHeaders(userId),
     });

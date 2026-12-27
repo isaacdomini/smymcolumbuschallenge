@@ -1,7 +1,10 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from './useAuth';
 import { Capacitor } from '@capacitor/core';
 import { PushNotifications, Token, PushNotificationSchema, ActionPerformed } from '@capacitor/push-notifications';
+import { apiFetch } from '../services/api';
+import { getDeviceId, rememberPushTarget, getPushAuthHeaders, enqueueDeviceWrite, getPushSessionEpoch } from './pushDevice';
+import { storage } from '../utils/storage';
 
 const VITE_API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -20,16 +23,100 @@ function urlBase64ToUint8Array(base64String: string) {
   return outputArray;
 }
 
+/** POST a subscription/token. Sends the login token when present so the server can bind it to the user; otherwise registers as a guest via deviceId. */
+async function postSubscription(payload: Record<string, unknown>, userId: string | null) {
+    const epoch = getPushSessionEpoch();
+    let tokenAtStart: string | null = null;
+    try { tokenAtStart = await storage.get('token'); } catch { }
+    return enqueueDeviceWrite(async () => {
+        let tokenNow: string | null = null;
+        try { tokenNow = await storage.get('token'); } catch { }
+        // A logout or a different login happened before this write ran.
+        if (epoch !== getPushSessionEpoch() || tokenNow !== tokenAtStart) {
+            return new Response(JSON.stringify({ message: 'Skipped stale subscription update' }), { status: 409 });
+        }
+        const deviceId = await getDeviceId();
+        const headers = await getPushAuthHeaders();
+        // Re-check after reading headers, still before the request goes out.
+        let tokenBeforeSend: string | null = null;
+        try { tokenBeforeSend = await storage.get('token'); } catch { }
+        if (epoch !== getPushSessionEpoch() || tokenBeforeSend !== tokenAtStart) {
+            return new Response(JSON.stringify({ message: 'Skipped stale subscription update' }), { status: 409 });
+        }
+        return apiFetch(`${VITE_API_URL}/subscribe`, {
+            method: 'POST',
+            headers,
+            body: JSON.stringify({ ...payload, deviceId, ...(userId && tokenAtStart ? { userId } : {}) })
+        });
+    });
+}
+
+
+// Native push listeners are shared by every usePushNotifications() instance (Header, AuthModal, ...).
+// They are registered once and never removed on unmount, so closing one component can't
+// break another component's token refresh or notification-tap handling.
+type NativeTokenHandler = (token: string) => void;
+const nativeTokenHandlers = new Set<NativeTokenHandler>();
+let nativeListenersPromise: Promise<unknown> | null = null;
+
+function ensureNativePushListeners(): Promise<unknown> {
+    if (!nativeListenersPromise) {
+        nativeListenersPromise = Promise.all([
+            PushNotifications.addListener('registration', (token: Token) => {
+                console.log('Native push registration success, token:', token.value);
+                nativeTokenHandlers.forEach(handler => handler(token.value));
+            }),
+            PushNotifications.addListener('registrationError', (err: any) => {
+                console.error('Native push registration error:', err);
+            }),
+            PushNotifications.addListener('pushNotificationReceived', (notification: PushNotificationSchema) => {
+                console.log('Native push received:', notification);
+                // You could show an in-app toast here
+            }),
+            PushNotifications.addListener('pushNotificationActionPerformed', (notification: ActionPerformed) => {
+                console.log('Native push action performed:', notification);
+                // Handle notification tap (e.g., navigate to a specific page)
+                const url = notification.notification.data?.url || '/';
+                window.location.href = url;
+            }),
+        ]).catch(err => {
+            nativeListenersPromise = null;
+            throw err;
+        });
+    }
+    return nativeListenersPromise;
+}
+
 export const usePushNotifications = () => {
     const { user } = useAuth();
+    const userId = user?.id ?? null;
+    const userIdRef = useRef<string | null>(userId);
+    userIdRef.current = userId;
+
     const [isSupported, setIsSupported] = useState(false);
     const [isSubscribed, setIsSubscribed] = useState(false);
     const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'granted' | 'denied' | 'prompt'>('denied');
-    const registerNativePush = useCallback(async (userId: string) => {
+    const lastNativeToken = useRef<string | null>(null);
+
+    const saveNativeToken = useCallback(async (token: string) => {
+        lastNativeToken.current = token;
+        await rememberPushTarget({ token });
+        try {
+            const res = await postSubscription({ token, platform: Capacitor.getPlatform() }, userIdRef.current);
+            const data = await res.json();
+            if (res.ok && (data.message === 'Subscription already exists' || data.message === 'Native subscription saved successfully')) {
+                setIsSubscribed(true);
+            }
+        } catch (err) {
+            console.error('Failed to save native token:', err);
+        }
+    }, []);
+
+    const registerNativePush = useCallback(async () => {
         try {
             let permStatus = await PushNotifications.checkPermissions();
 
-            if (permStatus.receive === 'prompt') {
+            if (permStatus.receive === 'prompt' || permStatus.receive === 'prompt-with-rationale') {
                 permStatus = await PushNotifications.requestPermissions();
             }
 
@@ -41,81 +128,48 @@ export const usePushNotifications = () => {
 
             setNotificationPermission('granted');
 
-            // Add listeners
-            await PushNotifications.addListener('registration', (token: Token) => {
-                console.log('Native push registration success, token:', token.value);
-                // Send token to backend
-                fetch(`${VITE_API_URL}/subscribe`, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ 
-                        userId: userId, 
-                        token: token.value,
-                        platform: Capacitor.getPlatform() // 'ios' or 'android'
-                    })
-                })
-                .then(res => res.json())
-                .then(data => {
-                    if (data.message === 'Subscription already exists' || data.message === 'Native subscription saved successfully') {
-                        setIsSubscribed(true);
-                    }
-                })
-                .catch(err => console.error('Failed to save native token:', err));
-            });
-
-            await PushNotifications.addListener('registrationError', (err: any) => {
-                console.error('Native push registration error:', err);
-            });
-
-            await PushNotifications.addListener('pushNotificationReceived', (notification: PushNotificationSchema) => {
-                console.log('Native push received:', notification);
-                // You could show an in-app toast here
-            });
-
-            await PushNotifications.addListener('pushNotificationActionPerformed', (notification: ActionPerformed) => {
-                console.log('Native push action performed:', notification);
-                // Handle notification tap (e.g., navigate to a specific page)
-                const url = notification.notification.data?.url || '/';
-                window.location.href = url;
-            });
+            await ensureNativePushListeners();
 
             // Register with APNs/FCM
             await PushNotifications.register();
-            
+
             // On iOS, check for existing token (may not fire 'registration' event if already registered)
             if (Capacitor.getPlatform() === 'ios') {
                 const result = await PushNotifications.getDeliveredNotifications();
                 console.log('Delivered notifications:', result);
             }
-            
+
         } catch (error) {
             console.error('Error setting up native push:', error);
         }
+    }, [saveNativeToken]);
+
+    const syncWebSubscription = useCallback(async (subscription: PushSubscription) => {
+        await rememberPushTarget({ endpoint: subscription.endpoint });
+        const res = await postSubscription({ subscription: subscription.toJSON(), platform: 'web' }, userIdRef.current);
+        if (!res.ok) throw new Error('Failed to save subscription');
+        setIsSubscribed(true);
     }, []);
 
-    // --- Web Push Registration (Existing Logic) ---
-    const registerWebPush = useCallback(async (userId: string) => {
+    // --- Web Push Registration ---
+    const registerWebPush = useCallback(async () => {
         try {
             if ('serviceWorker' in navigator && 'PushManager' in window && typeof Notification !== 'undefined') {
                 setIsSupported(true);
                 const swRegistration = await navigator.serviceWorker.register('/service-worker.js');
                 console.log('Service Worker registered for web push.');
+                setNotificationPermission(Notification.permission);
 
                 const existingSubscription = await swRegistration.pushManager.getSubscription();
                 if (existingSubscription) {
-                    console.log('User is already subscribed to web push.');
-                    setIsSubscribed(true);
-                    setNotificationPermission(Notification.permission);
-                    return;
+                    console.log('Already subscribed to web push, syncing subscription with server.');
+                    try {
+                        await syncWebSubscription(existingSubscription);
+                    } catch (err) {
+                        console.error('Failed to sync existing web push subscription:', err);
+                        setIsSubscribed(true);
+                    }
                 }
-                
-                // If not subscribed, permission must be 'default' or 'granted' to proceed
-                setNotificationPermission(Notification.permission);
-                if (Notification.permission === 'denied') {
-                    console.warn('Web push permission denied.');
-                    return;
-                }
-
             } else {
                  console.warn('Web push notifications are not supported in this browser.');
                  setIsSupported(false);
@@ -123,43 +177,46 @@ export const usePushNotifications = () => {
         } catch (error) {
             console.error('Service Worker registration failed:', error);
         }
-    }, []);
-    
-    // --- Main Effect to Choose Registration Type ---
-    useEffect(() => {
-        if (!user) return;
+    }, [syncWebSubscription]);
 
+    // --- Main Effect: runs on launch for everyone (guests included) and again when login state changes ---
+    useEffect(() => {
         if (Capacitor.isNativePlatform()) {
             console.log('Native platform detected, registering for native push...');
             setIsSupported(true); // Native push is supported
-            registerNativePush(user.id);
+            if (lastNativeToken.current) {
+                // Already registered this session (e.g. user just logged in/out): re-post to claim or release the row.
+                saveNativeToken(lastNativeToken.current);
+            } else {
+                registerNativePush();
+            }
         } else {
             console.log('Web platform detected, registering for web push...');
-            registerWebPush(user.id);
+            registerWebPush();
         }
+    }, [userId, registerNativePush, registerWebPush, saveNativeToken]);
 
-        // Cleanup listeners when user logs out (component unmounts)
+    // Keep this instance's token saver registered with the shared native listeners.
+    useEffect(() => {
+        if (!Capacitor.isNativePlatform()) return;
+        const handler = (token: string) => { saveNativeToken(token); };
+        nativeTokenHandlers.add(handler);
         return () => {
-            if (Capacitor.isNativePlatform()) {
-                PushNotifications.removeAllListeners().catch(err => console.error("Failed to remove push listeners", err));
-            }
-        }
-
-    }, [user, registerNativePush, registerWebPush]);
+            nativeTokenHandlers.delete(handler);
+        };
+    }, [saveNativeToken]);
 
 
     const subscribeToPush = useCallback(async () => {
-        if (!user || !isSupported) {
-             console.warn('Cannot subscribe: User not logged in or push not supported.');
+        if (!isSupported) {
+             console.warn('Cannot subscribe: push not supported.');
              return;
         }
 
-        // Native subscription is handled by the `registerNativePush` flow on load.
-        // This function will now only handle the *web* subscription flow.
+        // Native subscription is handled by the `registerNativePush` flow on launch.
         if (Capacitor.isNativePlatform()) {
-            console.log("Native push registration is initiated on app load.");
-            // Optionally, you could re-run permission check if they denied it
-            // await registerNativePush(user.id);
+            console.log("Native push registration is initiated on app launch.");
+            await registerNativePush();
             return;
         }
 
@@ -174,29 +231,24 @@ export const usePushNotifications = () => {
             console.log('Notification permission granted.');
 
             const swRegistration = await navigator.serviceWorker.ready;
-            
-            const response = await fetch(`${VITE_API_URL}/vapid-public-key`);
-            if (!response.ok) throw new Error('Failed to fetch VAPID key');
-            const { publicKey } = await response.json();
 
-            const subscription = await swRegistration.pushManager.subscribe({
-                userVisibleOnly: true,
-                applicationServerKey: urlBase64ToUint8Array(publicKey)
-            });
+            let subscription = await swRegistration.pushManager.getSubscription();
+            if (!subscription) {
+                const response = await apiFetch(`${VITE_API_URL}/vapid-public-key`);
+                if (!response.ok) throw new Error('Failed to fetch VAPID key');
+                const { publicKey } = await response.json();
 
-            const saveResponse = await fetch(`${VITE_API_URL}/subscribe`, {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ userId: user.id, subscription, platform: 'web' })
-            });
+                subscription = await swRegistration.pushManager.subscribe({
+                    userVisibleOnly: true,
+                    applicationServerKey: urlBase64ToUint8Array(publicKey)
+                });
+            }
 
-            if (!saveResponse.ok) throw new Error('Failed to save subscription');
-            
-            setIsSubscribed(true);
+            await syncWebSubscription(subscription);
         } catch (error) {
             console.error('Failed to subscribe to web push:', error);
         }
-    }, [user, isSupported]);
+    }, [isSupported, registerNativePush, syncWebSubscription]);
 
     return {
         isSupported,
