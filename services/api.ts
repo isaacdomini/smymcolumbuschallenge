@@ -1610,7 +1610,7 @@ export const sendAppDeprecationEmailRequest = async (userId: string): Promise<{ 
 export const sendAdminNotification = async (
     userId: string,
     payload: { title: string; body: string; url?: string; groupIds?: string[]; audience?: 'all' | 'users' | 'guests' | 'groups' }
-): Promise<{ message: string; recipients: number | 'all' | string; devices?: number; audience?: string }> => {
+): Promise<{ message: string; recipients: number | 'all' | string; devices?: number; targeted?: number; delivered?: number; failed?: number; audience?: string }> => {
     if (USE_MOCK_DATA || await isTestUser()) {
         await simulateDelay(500);
         return { message: 'Mock notification sent', recipients: 'all' };

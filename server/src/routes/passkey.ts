@@ -231,7 +231,7 @@ router.post('/authenticate-challenge', async (req: Request, res: Response) => {
   try {
     const options = await generateAuthenticationOptions({
       rpID: RP_ID,
-      userVerification: 'preferred',
+      userVerification: 'required',
       // Empty allowCredentials → discoverable / resident key flow
       // The browser/OS will show the passkey picker automatically
     });
@@ -297,7 +297,7 @@ router.post('/authenticate-verify', async (req: Request, res: Response) => {
       expectedOrigin: EXPECTED_ORIGINS,
       expectedRPID: RP_ID,
       credential: authenticator,
-      requireUserVerification: false,
+      requireUserVerification: true,
     });
 
     if (!verification.verified) {
@@ -312,10 +312,17 @@ router.post('/authenticate-verify', async (req: Request, res: Response) => {
 
     // Fetch full user data (groups etc)
     const userResult = await pool.query(
-      'SELECT id, name, email, is_admin FROM users WHERE id = $1',
+      'SELECT id, name, email, is_admin, is_verified FROM users WHERE id = $1',
       [credRow.user_id]
     );
     const user = userResult.rows[0];
+    if (!user) {
+      return res.status(400).json({ error: 'Passkey not found' });
+    }
+    // Same check as password login: unverified accounts can't sign in.
+    if (!user.is_verified) {
+      return res.status(401).json({ error: 'Please check your email to verify your account.' });
+    }
 
     const groupsResult = await pool.query(
       `SELECT g.*, ug.role

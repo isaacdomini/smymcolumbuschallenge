@@ -7,9 +7,12 @@ import AuthModal from '../auth/AuthModal';
 import {
   API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayInPlanZone,
 } from './bibleReadingShared';
+import ShareAppButton from './ShareAppButton';
 
 interface BibleInAYearPageProps {
   navigate: (path: string, state?: any) => void;
+  /** Current app route (including search), so pushState navigations update the displayed day. */
+  locationPath?: string;
 }
 
 interface Preferences {
@@ -44,7 +47,7 @@ async function authHeaders(): Promise<Record<string, string>> {
   return headers;
 }
 
-const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate }) => {
+const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationPath }) => {
   const { user } = useAuth();
   const [lang, setLang] = useState<Lang>(readStoredLang);
   const [day, setDay] = useState<number | null>(dayFromLocation);
@@ -148,6 +151,13 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate }) => {
     return () => window.removeEventListener('popstate', onPop);
   }, []);
 
+  // Route changes made with pushState (in-app navigate, notification links, appUrlOpen)
+  // don't fire popstate, so follow the route the app passes in.
+  useEffect(() => {
+    if (locationPath === undefined) return;
+    setDay(dayFromLocation());
+  }, [locationPath]);
+
   const chooseLang = (l: Lang) => {
     setLang(l);
     try { localStorage.setItem('smym-biy-language', l); } catch { }
@@ -182,22 +192,30 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate }) => {
     }
   }, [user, completedDays]);
 
-  const savePrefs = async (next: Preferences) => {
+  // Save one at a time, in order, so an older response can't overwrite a newer choice.
+  const prefsSaveChain = useRef<Promise<void>>(Promise.resolve());
+  const prefsSaveSeq = useRef(0);
+
+  const savePrefs = (next: Preferences) => {
     setPrefs(next);
     setPrefsStatus(null);
-    try {
-      const res = await apiFetch(`${API_BASE_URL}/bible-reading/preferences`, {
-        method: 'PUT',
-        headers: await authHeaders(),
-        body: JSON.stringify(next),
-      });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = await res.json();
-      if (json.preferences) setPrefs(json.preferences);
-      setPrefsStatus('Saved');
-    } catch {
-      setPrefsStatus('Could not save. Please try again.');
-    }
+    const seq = ++prefsSaveSeq.current;
+    prefsSaveChain.current = prefsSaveChain.current.then(async () => {
+      try {
+        const res = await apiFetch(`${API_BASE_URL}/bible-reading/preferences`, {
+          method: 'PUT',
+          headers: await authHeaders(),
+          body: JSON.stringify(next),
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const json = await res.json();
+        if (seq !== prefsSaveSeq.current) return;
+        if (json.preferences) setPrefs(json.preferences);
+        setPrefsStatus('Saved');
+      } catch {
+        if (seq === prefsSaveSeq.current) setPrefsStatus('Could not save. Please try again.');
+      }
+    });
   };
 
   const version = lang === 'ml' ? 'poc' : 'nrsvue';
@@ -352,6 +370,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate }) => {
         {data && (
           <div className="px-4 sm:px-6 py-4 border-t border-gray-700 space-y-4">
             {user && <div>{completionButton()}</div>}
+            <div><ShareAppButton /></div>
             <div className="flex items-center justify-between gap-2">
               <button
                 type="button"

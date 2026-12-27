@@ -574,7 +574,7 @@ const MainContent: React.FC = () => {
       return <MaintenanceScreen />;
     }
     if (locationPath === '/bible-in-a-year' || locationPath.startsWith('/bible-in-a-year/') || locationPath.startsWith('/bible-in-a-year?')) {
-      return <BibleInAYearPage navigate={navigate} />;
+      return <BibleInAYearPage navigate={navigate} locationPath={locationPath} />;
     }
     if (locationPath.startsWith('/reset-password')) {
       return <ResetPassword />;

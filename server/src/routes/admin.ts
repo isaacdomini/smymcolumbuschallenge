@@ -2,7 +2,7 @@ import { Router, Request, Response } from 'express';
 import pool from '../db/pool.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { generateDailyMessage, generateGameSuggestion } from '../services/ollama.js';
-import { sendBatchPushNotification, sendPushToAudience, PushAudience } from '../services/push.js';
+import { sendBatchPushNotification, sendPushToAudienceWithResult, PushAudience } from '../services/push.js';
 import { runDailyReflectionReminderJob } from '../services/reflectionReminder.js';
 import { runDailyReminderJob, runDailyMessageGeneration } from '../scheduler.js';
 
@@ -813,13 +813,17 @@ router.post('/notifications/send', async (req: Request, res: Response) => {
             }
         }
 
-        const devices = await sendPushToAudience(audience as PushAudience, { title, body, url: url || '/' }, userIds);
+        const delivery = await sendPushToAudienceWithResult(audience as PushAudience, { title, body, url: url || '/' }, userIds);
+        const failed = delivery.retryableFailures + delivery.permanentFailures;
 
         res.json({
-            message: 'Notification dispatched',
+            message: delivery.delivered > 0 ? 'Notification sent' : 'Notification was not delivered',
             audience,
             recipients: audience === 'groups' ? userIds!.length : audience,
-            devices
+            devices: delivery.targeted,
+            targeted: delivery.targeted,
+            delivered: delivery.delivered,
+            failed,
         });
     } catch (error) {
         console.error('Error sending admin notification:', error);

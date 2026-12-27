@@ -6,6 +6,7 @@ import { storage } from '../../utils/storage';
 import {
   API_BASE_URL, DailyReadingResponse, Lang, UI, formatDate, readStoredLang, todayInPlanZone,
 } from './bibleReadingShared';
+import ShareAppButton from './ShareAppButton';
 
 interface DailyReadingProps {
   navigate?: (path: string, state?: any) => void;
@@ -164,6 +165,7 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
               >
                 Read Today's Full Reading →
               </button>
+              <ShareAppButton />
               {!user && (
                 <span className="text-xs text-gray-400">Log in to keep track of your reading progress.</span>
               )}

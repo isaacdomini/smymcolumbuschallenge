@@ -33,6 +33,42 @@ async function postSubscription(payload: Record<string, unknown>, userId: string
     });
 }
 
+
+// Native push listeners are shared by every usePushNotifications() instance (Header, AuthModal, ...).
+// They are registered once and never removed on unmount, so closing one component can't
+// break another component's token refresh or notification-tap handling.
+type NativeTokenHandler = (token: string) => void;
+const nativeTokenHandlers = new Set<NativeTokenHandler>();
+let nativeListenersPromise: Promise<unknown> | null = null;
+
+function ensureNativePushListeners(): Promise<unknown> {
+    if (!nativeListenersPromise) {
+        nativeListenersPromise = Promise.all([
+            PushNotifications.addListener('registration', (token: Token) => {
+                console.log('Native push registration success, token:', token.value);
+                nativeTokenHandlers.forEach(handler => handler(token.value));
+            }),
+            PushNotifications.addListener('registrationError', (err: any) => {
+                console.error('Native push registration error:', err);
+            }),
+            PushNotifications.addListener('pushNotificationReceived', (notification: PushNotificationSchema) => {
+                console.log('Native push received:', notification);
+                // You could show an in-app toast here
+            }),
+            PushNotifications.addListener('pushNotificationActionPerformed', (notification: ActionPerformed) => {
+                console.log('Native push action performed:', notification);
+                // Handle notification tap (e.g., navigate to a specific page)
+                const url = notification.notification.data?.url || '/';
+                window.location.href = url;
+            }),
+        ]).catch(err => {
+            nativeListenersPromise = null;
+            throw err;
+        });
+    }
+    return nativeListenersPromise;
+}
+
 export const usePushNotifications = () => {
     const { user } = useAuth();
     const userId = user?.id ?? null;
@@ -42,7 +78,6 @@ export const usePushNotifications = () => {
     const [isSupported, setIsSupported] = useState(false);
     const [isSubscribed, setIsSubscribed] = useState(false);
     const [notificationPermission, setNotificationPermission] = useState<NotificationPermission | 'granted' | 'denied' | 'prompt'>('denied');
-    const nativeListenersReady = useRef(false);
     const lastNativeToken = useRef<string | null>(null);
 
     const saveNativeToken = useCallback(async (token: string) => {
@@ -75,30 +110,7 @@ export const usePushNotifications = () => {
 
             setNotificationPermission('granted');
 
-            if (!nativeListenersReady.current) {
-                nativeListenersReady.current = true;
-
-                await PushNotifications.addListener('registration', (token: Token) => {
-                    console.log('Native push registration success, token:', token.value);
-                    saveNativeToken(token.value);
-                });
-
-                await PushNotifications.addListener('registrationError', (err: any) => {
-                    console.error('Native push registration error:', err);
-                });
-
-                await PushNotifications.addListener('pushNotificationReceived', (notification: PushNotificationSchema) => {
-                    console.log('Native push received:', notification);
-                    // You could show an in-app toast here
-                });
-
-                await PushNotifications.addListener('pushNotificationActionPerformed', (notification: ActionPerformed) => {
-                    console.log('Native push action performed:', notification);
-                    // Handle notification tap (e.g., navigate to a specific page)
-                    const url = notification.notification.data?.url || '/';
-                    window.location.href = url;
-                });
-            }
+            await ensureNativePushListeners();
 
             // Register with APNs/FCM
             await PushNotifications.register();
@@ -166,13 +178,15 @@ export const usePushNotifications = () => {
         }
     }, [userId, registerNativePush, registerWebPush, saveNativeToken]);
 
+    // Keep this instance's token saver registered with the shared native listeners.
     useEffect(() => {
+        if (!Capacitor.isNativePlatform()) return;
+        const handler = (token: string) => { saveNativeToken(token); };
+        nativeTokenHandlers.add(handler);
         return () => {
-            if (Capacitor.isNativePlatform()) {
-                PushNotifications.removeAllListeners().catch(err => console.error("Failed to remove push listeners", err));
-            }
+            nativeTokenHandlers.delete(handler);
         };
-    }, []);
+    }, [saveNativeToken]);
 
 
     const subscribeToPush = useCallback(async () => {

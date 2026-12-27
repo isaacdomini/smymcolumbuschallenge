@@ -1,6 +1,6 @@
 import pool from '../db/pool.js';
 import { getDailyReading, todayInPlanZone } from './dailyReading.js';
-import { sendPushToAudience, sendPushToAudienceWithResult, sendPushNotificationWithResult, PushDeliveryResult } from './push.js';
+import { sendPushToAudienceWithResult, sendPushToSubscriptionRows, sendPushNotificationWithResult, PushDeliveryResult, PushSubscriptionRow } from './push.js';
 
 export interface PushPayload {
     title: string;
@@ -70,9 +70,17 @@ export async function getReflectionReminderPayload(now: Date = new Date()): Prom
 export const runDailyReflectionReminderJob = async () => {
     console.log('[ReadingReminder] Manual Bible in a Year reading reminder...');
     const payload = await getReflectionReminderPayload();
-    const devices = await sendPushToAudience('all', payload);
-    console.log(`[ReadingReminder] Sent to ${devices} device(s): ${payload.body}`);
-    return { devicesNotified: devices, title: payload.title, body: payload.body, url: payload.url };
+    const delivery = await sendPushToAudienceWithResult('all', payload);
+    const failed = delivery.retryableFailures + delivery.permanentFailures;
+    console.log(`[ReadingReminder] Sent to ${delivery.delivered} of ${delivery.targeted} device(s), ${failed} failed: ${payload.body}`);
+    return {
+        devicesNotified: delivery.delivered,
+        devicesTargeted: delivery.targeted,
+        devicesFailed: failed,
+        title: payload.title,
+        body: payload.body,
+        url: payload.url,
+    };
 };
 
 export function hourInPlanZone(now: Date = new Date()): number {
@@ -80,23 +88,25 @@ export function hourInPlanZone(now: Date = new Date()): number {
     return Number(h) % 24;
 }
 
-/** Record a dispatch; returns false if this slot was already sent for that date. */
-async function claimDispatch(userId: string | null, readingDate: string, slot: 'morning' | 'evening' | 'guest'): Promise<boolean> {
+/** Record a dispatch; returns false if this slot was already sent for that date (and guest subscription). */
+async function claimDispatch(userId: string | null, readingDate: string, slot: 'morning' | 'evening' | 'guest', recipientKey: string | null = null): Promise<boolean> {
     const result = await pool.query(
-        `INSERT INTO reading_reminder_dispatches (user_id, reading_date, slot)
-         VALUES ($1, $2, $3)
-         ON CONFLICT ((COALESCE(user_id, '__guest__')), reading_date, slot) DO NOTHING
+        `INSERT INTO reading_reminder_dispatches (user_id, reading_date, slot, recipient_key)
+         VALUES ($1, $2, $3, $4)
+         ON CONFLICT ((COALESCE(user_id, '__guest__')), (COALESCE(recipient_key, '')), reading_date, slot) DO NOTHING
          RETURNING id`,
-        [userId, readingDate, slot]
+        [userId, readingDate, slot, recipientKey]
     );
     return (result.rowCount ?? 0) > 0;
 }
 
-async function releaseDispatch(userId: string | null, readingDate: string, slot: 'morning' | 'evening' | 'guest'): Promise<void> {
+async function releaseDispatch(userId: string | null, readingDate: string, slot: 'morning' | 'evening' | 'guest', recipientKey: string | null = null): Promise<void> {
     await pool.query(
         `DELETE FROM reading_reminder_dispatches
-         WHERE COALESCE(user_id, '__guest__') = COALESCE($1, '__guest__') AND reading_date = $2 AND slot = $3`,
-        [userId, readingDate, slot]
+         WHERE COALESCE(user_id, '__guest__') = COALESCE($1, '__guest__')
+           AND COALESCE(recipient_key, '') = COALESCE($4, '')
+           AND reading_date = $2 AND slot = $3`,
+        [userId, readingDate, slot, recipientKey]
     );
 }
 
@@ -126,19 +136,20 @@ async function deliver(
     userId: string | null,
     date: string,
     slot: 'morning' | 'evening' | 'guest',
-    send: () => Promise<PushDeliveryResult>
+    send: () => Promise<PushDeliveryResult>,
+    recipientKey: string | null = null
 ): Promise<boolean> {
     let outcome: PushDeliveryResult;
     try {
         outcome = await send();
     } catch (err) {
         console.error(`[ReadingReminder] Delivery error for ${userId ?? 'guests'} (${slot}), will retry:`, err);
-        await releaseDispatch(userId, date, slot);
+        await releaseDispatch(userId, date, slot, recipientKey);
         return false;
     }
     if (shouldRetryDelivery(outcome)) {
         console.warn(`[ReadingReminder] No delivery for ${userId ?? 'guests'} (${slot}); ${outcome.retryableFailures} transient failure(s), will retry.`);
-        await releaseDispatch(userId, date, slot);
+        await releaseDispatch(userId, date, slot, recipientKey);
         return false;
     }
     return outcome.delivered > 0;
@@ -214,12 +225,27 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
         }
     }
 
-    // Guests at 7 AM ET
+    // Guests at 7 AM ET, claimed per guest subscription so each one can be retried on its own.
     if (isSlotDue(GUEST_REMINDER_HOUR, hour)) {
-        const guests = await pool.query('SELECT 1 FROM push_subscriptions WHERE user_id IS NULL LIMIT 1');
-        if ((guests.rowCount ?? 0) > 0 && await claimDispatch(null, date, 'guest')) {
-            if (await deliver(null, date, 'guest', () => sendPushToAudienceWithResult('guests', morningPayload))) {
-                result.guestSent = true;
+        // Older deployments recorded one claim for all guests (recipient_key IS NULL).
+        const legacy = await pool.query(
+            `SELECT 1 FROM reading_reminder_dispatches
+             WHERE user_id IS NULL AND recipient_key IS NULL AND reading_date = $1 AND slot = 'guest' LIMIT 1`,
+            [date]
+        );
+        if ((legacy.rowCount ?? 0) === 0) {
+            const guests = await pool.query('SELECT * FROM push_subscriptions WHERE user_id IS NULL ORDER BY id');
+            for (const guest of guests.rows as PushSubscriptionRow[]) {
+                const recipientKey = `sub:${guest.id}`;
+                try {
+                    if (await claimDispatch(null, date, 'guest', recipientKey)) {
+                        if (await deliver(null, date, 'guest', () => sendPushToSubscriptionRows([guest], morningPayload), recipientKey)) {
+                            result.guestSent = true;
+                        }
+                    }
+                } catch (err) {
+                    console.error(`[ReadingReminder] Failed for guest subscription ${guest.id}:`, err);
+                }
             }
         }
     }

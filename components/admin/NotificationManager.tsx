@@ -60,10 +60,28 @@ const NotificationManager: React.FC = () => {
                 guests: 'guests only',
                 groups: `${selectedGroupIds.length} group${selectedGroupIds.length !== 1 ? 's' : ''}`,
             };
-            const recipientLabel = typeof result.devices === 'number'
-                ? `${result.devices} device${result.devices !== 1 ? 's' : ''} (${audienceLabels[audience]})`
-                : audienceLabels[audience];
-            setSendStatus({ text: `✓ Sent to ${recipientLabel}.`, type: 'success' });
+            const targeted = typeof result.targeted === 'number' ? result.targeted : result.devices;
+            const delivered = typeof result.delivered === 'number' ? result.delivered : undefined;
+            const failed = typeof result.failed === 'number' ? result.failed : 0;
+            const audienceLabel = audienceLabels[audience];
+            if (delivered === undefined) {
+                const recipientLabel = typeof targeted === 'number'
+                    ? `${targeted} device${targeted !== 1 ? 's' : ''} (${audienceLabel})`
+                    : audienceLabel;
+                setSendStatus({ text: `Sent to ${recipientLabel}.`, type: 'success' });
+            } else if (delivered === 0) {
+                setSendStatus({
+                    text: targeted === 0
+                        ? `No devices to send to (${audienceLabel}).`
+                        : `Not delivered. 0 of ${targeted} device${targeted !== 1 ? 's' : ''} received it${failed ? `, ${failed} failed` : ''} (${audienceLabel}).`,
+                    type: 'error',
+                });
+            } else {
+                setSendStatus({
+                    text: `Delivered to ${delivered} of ${targeted ?? delivered} device${(targeted ?? delivered) !== 1 ? 's' : ''}${failed ? `, ${failed} failed` : ''} (${audienceLabel}).`,
+                    type: failed > 0 ? 'info' : 'success',
+                });
+            }
             setTitle('');
             setBody('');
             setUrl('/');

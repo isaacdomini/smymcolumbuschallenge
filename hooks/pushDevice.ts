@@ -62,31 +62,39 @@ export const detachPushDevice = async (): Promise<void> => {
     ]);
     if (!deviceId && !token && !endpoint) return;
     // Plain fetch on purpose: a 401/403 here must not trigger another logout.
-    await fetch(`${VITE_API_URL}/push/detach`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ deviceId, token, endpoint }),
-      keepalive: true,
-    });
+    // Don't let a stalled connection hang logout or block the next login.
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3000);
+    try {
+      await fetch(`${VITE_API_URL}/push/detach`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceId, token, endpoint }),
+        keepalive: true,
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timeout);
+    }
   } catch (err) {
     console.error('Failed to detach push subscription on logout:', err);
   }
 };
 
-// Logout cleanup currently running (push detach + clearing the stored session).
-// A new login waits for it so the old logout can't clear the new session afterwards.
-let pendingLogoutCleanup: Promise<void> | null = null;
+// Logout cleanups currently running (push detach + clearing the stored session).
+// A new login waits for all of them so an old logout can't clear the new session afterwards.
+const pendingLogoutCleanups = new Set<Promise<void>>();
 
 export const trackLogoutCleanup = (cleanup: Promise<void>): Promise<void> => {
-  const tracked = cleanup.catch(() => { }).finally(() => {
-    if (pendingLogoutCleanup === tracked) pendingLogoutCleanup = null;
+  const tracked: Promise<void> = cleanup.catch(() => { }).finally(() => {
+    pendingLogoutCleanups.delete(tracked);
   });
-  pendingLogoutCleanup = tracked;
+  pendingLogoutCleanups.add(tracked);
   return cleanup;
 };
 
 export const waitForLogoutCleanup = async (): Promise<void> => {
-  while (pendingLogoutCleanup) {
-    await pendingLogoutCleanup;
+  while (pendingLogoutCleanups.size > 0) {
+    await Promise.all([...pendingLogoutCleanups]);
   }
 };

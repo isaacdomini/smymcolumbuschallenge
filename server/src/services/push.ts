@@ -393,6 +393,12 @@ export const sendPushNotification = async (userId: string, payload: { title: str
     }
 };
 
+/** Send to specific subscription rows and report delivery outcome. */
+export const sendPushToSubscriptionRows = async (rows: PushSubscriptionRow[], payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> => {
+    if (rows.length === 0) return emptyDelivery();
+    return dispatchToSubscriptions(rows, payload);
+};
+
 /** Same as sendPushNotification but reports delivery outcome. Throws if subscriptions can't be loaded. */
 export const sendPushNotificationWithResult = async (userId: string, payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> => {
     const result = await pool.query(
