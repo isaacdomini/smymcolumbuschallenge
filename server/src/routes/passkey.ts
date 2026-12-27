@@ -361,4 +361,60 @@ router.get('/has-passkey', async (req: Request, res: Response) => {
   }
 });
 
+// ============================================================
+// MANAGEMENT — List the logged-in user's passkeys
+// GET /api/passkey/credentials
+// ============================================================
+router.get('/credentials', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const result = await pool.query(
+      `SELECT id, transports, created_at
+       FROM passkey_credentials
+       WHERE user_id = $1
+       ORDER BY created_at ASC, id ASC`,
+      [userId]
+    );
+
+    res.json({
+      credentials: result.rows.map((row) => ({
+        id: row.id,
+        transports: row.transports ?? [],
+        createdAt: row.created_at ? new Date(row.created_at).toISOString() : null,
+      })),
+    });
+  } catch (error) {
+    console.error('Passkey list credentials error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// ============================================================
+// MANAGEMENT — Remove one of the logged-in user's passkeys
+// DELETE /api/passkey/credentials/:id
+// ============================================================
+router.delete('/credentials/:id', authenticateToken, async (req: Request, res: Response) => {
+  try {
+    const userId = req.user?.id;
+    if (!userId) return res.status(401).json({ error: 'Unauthorized' });
+
+    const credentialId = req.params.id;
+    if (!credentialId) return res.status(400).json({ error: 'Credential id is required' });
+
+    const result = await pool.query(
+      'DELETE FROM passkey_credentials WHERE id = $1 AND user_id = $2 RETURNING id',
+      [credentialId, userId]
+    );
+    if (result.rows.length === 0) {
+      return res.status(404).json({ error: 'Passkey not found' });
+    }
+    res.json({ success: true });
+  } catch (error) {
+    console.error('Passkey delete credential error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
 export default router;

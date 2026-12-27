@@ -139,6 +139,15 @@ const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate })
                                             >
                                                 Profile
                                             </button>
+                                            <button
+                                                onClick={() => {
+                                                    navigate('/profile#passkeys');
+                                                    setProfileMenuOpen(false);
+                                                }}
+                                                className="block w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-gray-600"
+                                            >
+                                                Passkeys
+                                            </button>
                                             {user.isAdmin && (
                                                 <button
                                                     onClick={() => {

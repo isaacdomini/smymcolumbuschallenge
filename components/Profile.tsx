@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { updateUserProfile, deleteUser } from '../services/api';
 import Modal from './ui/Modal';
+import PasskeySettings from './auth/PasskeySettings';
 
 const Profile: React.FC<{ onBack: () => void }> = ({ onBack }) => {
     const { user, updateUser, logout } = useAuth();
@@ -88,6 +89,8 @@ const Profile: React.FC<{ onBack: () => void }> = ({ onBack }) => {
                         Update Profile
                     </button>
                 </form>
+
+                <PasskeySettings />
 
                 <div className="mt-10 pt-6 border-t border-gray-700">
                     <h2 className="text-xl font-bold text-red-500 mb-4">Delete Account</h2>

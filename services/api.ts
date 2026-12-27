@@ -390,6 +390,37 @@ export const passkeyAuthVerify = async (authenticationResponse: any): Promise<an
     return await response.json();
 };
 
+export interface PasskeyCredential {
+    id: string;
+    transports: string[] | null;
+    createdAt: string | null;
+}
+
+/** List passkeys registered on the logged-in account */
+export const listPasskeys = async (): Promise<PasskeyCredential[]> => {
+    const response = await apiFetch(`${API_BASE_URL}/passkey/credentials`, {
+        headers: await getAuthHeaders(),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to load passkeys');
+    }
+    const data = await response.json();
+    return Array.isArray(data.credentials) ? data.credentials : [];
+};
+
+/** Remove one passkey from the logged-in account */
+export const deletePasskey = async (id: string): Promise<void> => {
+    const response = await apiFetch(`${API_BASE_URL}/passkey/credentials/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: await getAuthHeaders(),
+    });
+    if (!response.ok) {
+        const err = await response.json().catch(() => ({}));
+        throw new Error(err.error || 'Failed to remove passkey');
+    }
+};
+
 export const forgotPassword = async (email: string): Promise<{ message: string }> => {
     const useMock = USE_MOCK_DATA; // ONLY use mock data in dev mode
     if (useMock) {

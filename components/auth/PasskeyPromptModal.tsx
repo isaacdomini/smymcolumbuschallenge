@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useAuth } from '../../hooks/useAuth';
 
 interface PasskeyPromptModalProps {
@@ -29,9 +30,9 @@ const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ onDismiss }) =>
     }
   };
 
-  return (
+  return createPortal(
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-4"
+      className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
       role="dialog"
       aria-modal="true"
@@ -132,7 +133,8 @@ const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ onDismiss }) =>
           </>
         )}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
