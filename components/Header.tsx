@@ -67,7 +67,7 @@ const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate })
 
     return (
         <>
-            <header className="bg-gray-800 shadow-md relative z-20 pt-safe-top">
+            <header className="selah-header bg-gray-800 shadow-md relative z-20 pt-safe-top">
                 <div className="container mx-auto px-4 py-3 flex justify-between items-center">
                     <div
                         onClick={() => { navigate('/'); onLogoClick?.(); }}
@@ -126,10 +126,10 @@ const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate })
                                 <div className="relative" ref={profileMenuRef}>
                                     <button onClick={() => setProfileMenuOpen(!isProfileMenuOpen)} className="flex items-center space-x-2 cursor-pointer">
                                         <span className="hidden sm:inline text-gray-300">{user.name}</span>
-                                        <div className="p-2 bg-gray-700 rounded-full">{ICONS.user}</div>
+                                        <div className="selah-chip p-2 bg-gray-700 rounded-full">{ICONS.user}</div>
                                     </button>
                                     {isProfileMenuOpen && (
-                                        <div className="absolute top-full right-0 mt-2 w-48 bg-gray-700 rounded-md shadow-lg z-50">
+                                        <div className="selah-popover absolute top-full right-0 mt-2 w-48 bg-gray-700 rounded-md shadow-lg z-50 overflow-hidden">
                                             <button
                                                 onClick={() => {
                                                     navigate('/profile');
@@ -218,7 +218,7 @@ const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate })
                             )}
                             <button
                                 onClick={() => setAuthModalOpen(true)}
-                                className="bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition-colors"
+                                className="selah-btn-primary bg-blue-600 hover:bg-blue-700 text-white font-bold py-2 px-4 rounded-lg transition-colors"
                             >
                                 Login / Sign Up
                             </button>

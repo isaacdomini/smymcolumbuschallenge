@@ -122,7 +122,7 @@ const AddToHomeScreen: React.FC = () => {
     );
 
     return (
-        <div className="fixed bottom-0 left-0 right-0 bg-gray-800 border-t border-yellow-500/30 p-4 shadow-2xl z-50 animate-slide-up pb-safe-bottom">
+        <div className="selah-sheet fixed bottom-0 left-0 right-0 bg-gray-800 border-t border-yellow-500/30 p-4 shadow-2xl z-50 animate-slide-up pb-safe-bottom">
             <div className="max-w-md mx-auto">
                 {promptType === 'ios' ? renderIOSInstructions() : renderAndroidInstructions()}
             </div>

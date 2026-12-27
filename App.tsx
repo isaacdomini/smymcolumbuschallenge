@@ -225,7 +225,7 @@ const App: React.FC = () => {
   return (
     <AuthProvider>
       <GroupProvider>
-        <Toaster position="top-center" />
+        <Toaster position="top-center" toastOptions={{ className: "selah-toast" }} />
         <IonApp>
           <MainContent />
         </IonApp>
@@ -682,7 +682,7 @@ const MainContent: React.FC = () => {
       if (gameToPlay.revisitBlocked) {
         return (
           <div className="flex flex-col items-center justify-center min-h-[50vh] p-8 text-center animate-fade-in">
-            <div className="bg-gray-800 p-8 rounded-xl shadow-2xl max-w-md w-full border border-gray-700">
+            <div className="selah-card bg-gray-800 p-8 rounded-xl shadow-2xl max-w-md w-full border border-gray-700">
               <div className="text-5xl mb-6">🔒</div>
               <h2 className="text-2xl font-bold text-white mb-4">Access Restricted</h2>
               <p className="text-gray-300 text-lg mb-8">
@@ -785,7 +785,7 @@ const MainContent: React.FC = () => {
                             navigate(`/game/${game.id}`);
                           }
                         }}
-                        className={`w-full font-bold py-3 px-8 rounded-lg text-xl shadow-lg transition-transform transform hover:scale-105 ${isSubmitted ? 'bg-green-600 hover:bg-green-700 text-white' : (isInProgress ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'bg-yellow-500 hover:bg-yellow-600 text-gray-900')}`}
+                        className={`selah-btn-primary w-full font-bold py-3 px-8 rounded-lg text-xl shadow-lg transition-transform transform hover:scale-105 ${isSubmitted ? 'bg-green-600 hover:bg-green-700 text-white' : (isInProgress ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'bg-yellow-500 hover:bg-yellow-600 text-gray-900')}`}
                       >
                         {label}
                       </button>
@@ -800,12 +800,12 @@ const MainContent: React.FC = () => {
                   </button>
                 )}
 
-                <button onClick={() => navigate('/history')} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg text-xl shadow-lg transition-transform transform hover:scale-105">
+                <button onClick={() => navigate('/history')} className="selah-btn-primary w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg text-xl shadow-lg transition-transform transform hover:scale-105">
                   View Challenge Roadmap
                 </button>
               </div>
             ) : (
-              <p className="text-center text-lg bg-gray-800 p-4 rounded-lg">Please log in or sign up to participate!</p>
+              <p className="selah-card text-center text-lg bg-gray-800 p-4 rounded-lg">Please log in or sign up to participate!</p>
             )}
           </div>
         )}
@@ -874,7 +874,7 @@ const MainContent: React.FC = () => {
   return (
     <IonApp>
       {locationPath.startsWith('/game/') ? (
-        <header className="bg-gray-800 shadow-md relative z-20 pt-safe-top">
+        <header className="selah-header bg-gray-800 shadow-md relative z-20 pt-safe-top">
           <div className="container mx-auto px-4 py-3 flex items-center">
             <button onClick={() => navigate('/')} className="flex items-center gap-1.5 text-gray-300 hover:text-yellow-400 transition-colors">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>

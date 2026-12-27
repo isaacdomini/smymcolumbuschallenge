@@ -26,12 +26,12 @@ const NativeAudioControls: React.FC<NativeAudioControlsProps> = ({
 }) => {
   const max = duration > 0 ? duration : 0;
   return (
-    <div className="w-full rounded-lg border border-gray-600 bg-gray-900 px-3 py-3" role="group" aria-label="Audio player">
+    <div className="selah-inset-panel w-full rounded-lg border border-gray-600 bg-gray-900 px-3 py-3" role="group" aria-label="Audio player">
       <div className="flex items-center gap-3">
         <button
           type="button"
           onClick={() => onSeekBy(-15)}
-          className="rounded-lg border border-gray-600 px-2.5 py-1.5 text-xs font-semibold text-gray-200 hover:border-yellow-500/60"
+          className="selah-btn-secondary rounded-lg border border-gray-600 px-2.5 py-1.5 text-xs font-semibold text-gray-200 hover:border-yellow-500/60"
           aria-label="Back 15 seconds"
         >
           −15s
@@ -39,7 +39,7 @@ const NativeAudioControls: React.FC<NativeAudioControlsProps> = ({
         <button
           type="button"
           onClick={onTogglePlay}
-          className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-yellow-500 text-gray-900 hover:bg-yellow-400"
+          className="selah-btn-primary flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-yellow-500 text-gray-900 hover:bg-yellow-400"
           aria-label={isPlaying ? 'Pause' : 'Play'}
         >
           {isPlaying ? (
@@ -56,7 +56,7 @@ const NativeAudioControls: React.FC<NativeAudioControlsProps> = ({
         <button
           type="button"
           onClick={() => onSeekBy(15)}
-          className="rounded-lg border border-gray-600 px-2.5 py-1.5 text-xs font-semibold text-gray-200 hover:border-yellow-500/60"
+          className="selah-btn-secondary rounded-lg border border-gray-600 px-2.5 py-1.5 text-xs font-semibold text-gray-200 hover:border-yellow-500/60"
           aria-label="Forward 15 seconds"
         >
           +15s

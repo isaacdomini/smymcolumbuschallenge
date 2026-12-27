@@ -586,7 +586,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
       {guestBanner}
 
-      <section className="bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700" aria-label="Bible in a Year reading">
+      <section className="selah-card bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700" aria-label="Bible in a Year reading">
         <div className="p-4 sm:p-6 border-b border-gray-700">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
@@ -595,7 +595,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                 {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
               </h1>
             </div>
-            <div className="flex bg-gray-900 border border-gray-600 rounded-lg p-0.5 shrink-0" role="group" aria-label="Language">
+            <div className="selah-segmented flex bg-gray-900 border border-gray-600 rounded-lg p-0.5 shrink-0" role="group" aria-label="Language">
               {(['en', 'ml'] as Lang[]).map(l => (
                 <button
                   key={l}
@@ -603,7 +603,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                   onClick={() => chooseLang(l)}
                   aria-pressed={lang === l}
                   lang={l}
-                  className={`px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${lang === l ? 'bg-yellow-500 text-gray-900' : 'text-gray-300 hover:text-white'}`}
+                  className={`selah-segmented-btn px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${lang === l ? 'selah-segmented-active bg-yellow-500 text-gray-900' : 'text-gray-300 hover:text-white'}`}
                 >
                   {l === 'en' ? 'English' : 'മലയാളം'}
                 </button>
@@ -613,7 +613,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
           {data && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span lang={lang} className="bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
+              <span lang={lang} className="selah-chip bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
                 {UI.dayOf[lang](data.day, data.total_days)}
               </span>
               <span lang={lang} className="text-gray-300 text-sm">{formatDate(data.date, lang)}</span>
@@ -641,7 +641,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         </div>
 
       {data && !error && data.media && (lang === 'ml' ? data.media.ml : data.media.en) && (
-        <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
+        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
           <h2 lang={lang} className={`text-lg font-bold text-yellow-400 mb-4 ${ml ? 'leading-relaxed' : ''}`}>
             {ml ? 'കേൾക്കുക & കാണുക' : 'Listen & Watch'}
           </h2>
@@ -823,7 +823,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       </section>
 
       {/* Day selector: available to everyone */}
-      <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6">
+      <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold text-white">{user ? 'Your reading progress' : 'Browse days'}</h2>
           <button type="button" onClick={() => setShowGrid(g => !g)} className="text-sm text-yellow-400 hover:underline">
@@ -898,7 +898,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
       {/* Notification settings for logged-in users */}
       {user && (
-        <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6">
+        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6">
           <h2 className="text-lg font-bold text-white">Reading reminder notifications</h2>
           <label className="mt-3 flex items-center gap-2 text-gray-200">
             <input

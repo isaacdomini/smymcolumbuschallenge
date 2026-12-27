@@ -58,7 +58,7 @@ const Profile: React.FC<{ onBack: () => void; locationPath?: string }> = ({ onBa
     return (
         <div className="container mx-auto p-4 md:p-6">
             <button onClick={onBack} className="text-gray-400 hover:text-yellow-400 mb-4">&larr; Back</button>
-            <div className="bg-gray-800 p-6 rounded-lg shadow-lg">
+            <div className="selah-card bg-gray-800 p-6 rounded-lg shadow-lg">
                 <h1 className="text-2xl font-bold text-yellow-400 mb-6">Your Profile</h1>
 
                 {error && <p className="text-red-400 mb-4">{error}</p>}

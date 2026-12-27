@@ -1,0 +1,647 @@
+/* ==========================================================================
+   Selah Platform-Adaptive Design System
+   - html.design-liquid-glass  : Apple Liquid Glass (iOS, iPadOS, macOS)
+   - html.design-m3-expressive : Google Material 3 Expressive (Android)
+   - default (no class)        : Clean neutral styling preserved unchanged
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. APPLE LIQUID GLASS (iOS / iPadOS / macOS)
+   -------------------------------------------------------------------------- */
+html.design-liquid-glass {
+  --lg-page-bg:
+    radial-gradient(120% 80% at 12% 0%, rgba(210, 89, 46, 0.14) 0%, transparent 52%),
+    radial-gradient(95% 70% at 92% 8%, rgba(216, 132, 36, 0.13) 0%, transparent 50%),
+    linear-gradient(180deg, #1d242b 0%, #171d23 100%);
+  --lg-bg-surface: rgba(43, 52, 61, 0.62);
+  --lg-bg-elevated: rgba(48, 58, 68, 0.74);
+  --lg-bg-chrome: rgba(32, 40, 48, 0.66);
+  --lg-bg-pill: rgba(52, 62, 72, 0.72);
+  --lg-bg-inset: rgba(20, 25, 31, 0.5);
+  --lg-border: rgba(255, 255, 255, 0.16);
+  --lg-border-strong: rgba(255, 255, 255, 0.24);
+  --lg-border-accent: rgba(242, 194, 122, 0.36);
+  --lg-specular-top: rgba(255, 255, 255, 0.24);
+  --lg-specular-bottom: rgba(255, 255, 255, 0.06);
+  --lg-sheen: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.13) 0%,
+    rgba(255, 255, 255, 0.03) 40%,
+    rgba(216, 132, 36, 0.05) 100%
+  );
+  --lg-shadow-card:
+    0 12px 32px -12px rgba(0, 0, 0, 0.5),
+    0 2px 8px -2px rgba(0, 0, 0, 0.3);
+  --lg-shadow-floating:
+    0 22px 48px -12px rgba(0, 0, 0, 0.64),
+    0 4px 14px -2px rgba(0, 0, 0, 0.36);
+  --lg-blur: blur(22px) saturate(185%);
+  --lg-blur-heavy: blur(28px) saturate(195%);
+  --lg-spring: cubic-bezier(0.22, 1, 0.36, 1);
+  --lg-opaque-surface: #2b343d;
+  --lg-opaque-elevated: #313b45;
+  --lg-opaque-chrome: #232b33;
+}
+
+/* Light mode Liquid Glass tokens */
+html.design-liquid-glass:not(.dark) {
+  --lg-page-bg:
+    radial-gradient(120% 80% at 10% 0%, rgba(216, 132, 36, 0.13) 0%, transparent 52%),
+    radial-gradient(90% 70% at 92% 6%, rgba(210, 89, 46, 0.1) 0%, transparent 48%),
+    linear-gradient(180deg, #fffcf5 0%, #f5efe4 100%);
+  --lg-bg-surface: rgba(255, 252, 245, 0.68);
+  --lg-bg-elevated: rgba(255, 252, 245, 0.78);
+  --lg-bg-chrome: rgba(255, 252, 245, 0.72);
+  --lg-bg-pill: rgba(255, 252, 245, 0.76);
+  --lg-bg-inset: rgba(43, 52, 61, 0.06);
+  --lg-border: rgba(43, 52, 61, 0.12);
+  --lg-border-strong: rgba(43, 52, 61, 0.18);
+  --lg-border-accent: rgba(216, 132, 36, 0.38);
+  --lg-specular-top: rgba(255, 255, 255, 0.92);
+  --lg-specular-bottom: rgba(255, 255, 255, 0.45);
+  --lg-sheen: linear-gradient(
+    155deg,
+    rgba(255, 255, 255, 0.62) 0%,
+    rgba(255, 252, 245, 0.14) 44%,
+    rgba(216, 132, 36, 0.06) 100%
+  );
+  --lg-shadow-card:
+    0 12px 30px -12px rgba(43, 52, 61, 0.16),
+    0 2px 6px -1px rgba(43, 52, 61, 0.08);
+  --lg-shadow-floating:
+    0 20px 44px -12px rgba(43, 52, 61, 0.24),
+    0 4px 12px -2px rgba(43, 52, 61, 0.12);
+  --lg-opaque-surface: #fffcf5;
+  --lg-opaque-elevated: #fbf6ec;
+  --lg-opaque-chrome: #f8f2e7;
+}
+
+html.design-liquid-glass body {
+  background: var(--lg-page-bg);
+}
+
+html.design-liquid-glass ion-content {
+  --background: transparent;
+}
+
+html.design-liquid-glass ion-content::part(background) {
+  background: var(--lg-page-bg);
+}
+
+/* Headers & toolbars */
+html.design-liquid-glass .selah-header,
+html.design-liquid-glass ion-header,
+html.design-liquid-glass ion-toolbar::part(background) {
+  background-color: var(--lg-bg-chrome);
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.08) 0%,
+    rgba(255, 255, 255, 0) 100%
+  );
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  backdrop-filter: var(--lg-blur-heavy);
+  border-bottom: 1px solid var(--lg-border);
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    0 8px 24px -14px rgba(0, 0, 0, 0.45);
+}
+
+/* Cards & content panels */
+html.design-liquid-glass .selah-card {
+  background-color: var(--lg-bg-surface);
+  background-image: var(--lg-sheen);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  border: 1px solid var(--lg-border);
+  border-radius: 24px;
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    inset 0 -1px 0 var(--lg-specular-bottom),
+    var(--lg-shadow-card);
+  transition:
+    transform 220ms var(--lg-spring),
+    border-color 220ms var(--lg-spring),
+    box-shadow 220ms var(--lg-spring),
+    background-color 220ms var(--lg-spring);
+}
+
+html.design-liquid-glass .selah-card-interactive:hover {
+  border-color: var(--lg-border-accent);
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    0 16px 36px -12px rgba(0, 0, 0, 0.56);
+}
+
+html.design-liquid-glass .selah-card-interactive:active {
+  transform: scale(0.975);
+}
+
+/* Inset panels (e.g. inline native audio controls) */
+html.design-liquid-glass .selah-inset-panel {
+  background-color: var(--lg-bg-inset);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  border: 1px solid var(--lg-border);
+  border-radius: 20px;
+  box-shadow: inset 0 1px 0 var(--lg-specular-bottom);
+}
+
+/* Floating Bible in a Year audio bar */
+html.design-liquid-glass .selah-floating-bar {
+  background-color: var(--lg-bg-elevated);
+  background-image: var(--lg-sheen);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  backdrop-filter: var(--lg-blur-heavy);
+  border: 1px solid var(--lg-border-accent);
+  border-radius: 26px;
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    inset 0 -1px 0 var(--lg-specular-bottom),
+    var(--lg-shadow-floating);
+}
+
+/* Minimized floating audio recall pill */
+html.design-liquid-glass .selah-floating-pill {
+  background-color: var(--lg-bg-pill);
+  background-image: var(--lg-sheen);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  border: 1px solid var(--lg-border-accent);
+  border-radius: 9999px;
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    var(--lg-shadow-floating);
+  transition: transform 200ms var(--lg-spring), border-color 200ms var(--lg-spring);
+}
+
+html.design-liquid-glass .selah-floating-pill:active {
+  transform: scale(0.975);
+}
+
+/* Modals & bottom sheets */
+html.design-liquid-glass .selah-modal-panel,
+html.design-liquid-glass ion-modal::part(content) {
+  background-color: var(--lg-bg-elevated);
+  background-image: var(--lg-sheen);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  backdrop-filter: var(--lg-blur-heavy);
+  border: 1px solid var(--lg-border-strong);
+  border-radius: 26px;
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    var(--lg-shadow-floating);
+}
+
+html.design-liquid-glass .selah-modal-header {
+  background-color: rgba(255, 255, 255, 0.03);
+  border-bottom: 1px solid var(--lg-border);
+}
+
+html.design-liquid-glass .selah-sheet {
+  background-color: var(--lg-bg-elevated);
+  background-image: var(--lg-sheen);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  backdrop-filter: var(--lg-blur-heavy);
+  border-top: 1px solid var(--lg-border-accent);
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    var(--lg-shadow-floating);
+}
+
+/* Popovers, dropdowns & toasts */
+html.design-liquid-glass .selah-popover,
+html.design-liquid-glass .selah-toast {
+  background-color: var(--lg-bg-elevated) !important;
+  background-image: var(--lg-sheen);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  border: 1px solid var(--lg-border-strong) !important;
+  border-radius: 20px !important;
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    var(--lg-shadow-floating) !important;
+}
+
+/* Buttons & capsules */
+html.design-liquid-glass .selah-btn-primary {
+  border-radius: 9999px;
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.22) 0%,
+    rgba(255, 255, 255, 0) 58%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 8px 20px -8px rgba(216, 132, 36, 0.45);
+  transition: transform 180ms var(--lg-spring), filter 180ms var(--lg-spring), box-shadow 180ms var(--lg-spring);
+}
+
+html.design-liquid-glass .selah-btn-primary:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+html.design-liquid-glass .selah-btn-secondary {
+  border-radius: 9999px;
+  background-color: var(--lg-bg-pill);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+  border: 1px solid var(--lg-border);
+  box-shadow: inset 0 1px 0 var(--lg-specular-top);
+  transition: transform 180ms var(--lg-spring), border-color 180ms var(--lg-spring), background-color 180ms var(--lg-spring);
+}
+
+html.design-liquid-glass .selah-btn-secondary:hover:not(:disabled) {
+  border-color: var(--lg-border-accent);
+}
+
+html.design-liquid-glass .selah-btn-secondary:active:not(:disabled) {
+  transform: scale(0.975);
+}
+
+/* Segmented controls */
+html.design-liquid-glass .selah-segmented {
+  background-color: var(--lg-bg-inset);
+  -webkit-backdrop-filter: blur(14px) saturate(165%);
+  backdrop-filter: blur(14px) saturate(165%);
+  border: 1px solid var(--lg-border);
+  border-radius: 9999px;
+  padding: 3px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+html.design-liquid-glass .selah-segmented-btn {
+  border-radius: 9999px;
+  transition: transform 180ms var(--lg-spring), background-color 180ms var(--lg-spring), color 180ms var(--lg-spring);
+}
+
+html.design-liquid-glass .selah-segmented-btn:active {
+  transform: scale(0.975);
+}
+
+html.design-liquid-glass .selah-segmented-active {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.4),
+    0 2px 8px rgba(0, 0, 0, 0.24);
+}
+
+/* Chips & inputs */
+html.design-liquid-glass .selah-chip {
+  border-radius: 9999px;
+  background-color: var(--lg-bg-pill);
+  border: 1px solid var(--lg-border);
+  box-shadow: inset 0 1px 0 var(--lg-specular-top);
+}
+
+html.design-liquid-glass .selah-input {
+  border-radius: 14px;
+  background-color: var(--lg-bg-inset);
+  border: 1px solid var(--lg-border);
+}
+
+/* Liquid Glass solid opaque fallbacks */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.design-liquid-glass .selah-header,
+  html.design-liquid-glass ion-header,
+  html.design-liquid-glass ion-toolbar::part(background) {
+    background-color: var(--lg-opaque-chrome);
+  }
+  html.design-liquid-glass .selah-card {
+    background-color: var(--lg-opaque-surface);
+  }
+  html.design-liquid-glass .selah-floating-bar,
+  html.design-liquid-glass .selah-floating-pill,
+  html.design-liquid-glass .selah-modal-panel,
+  html.design-liquid-glass ion-modal::part(content),
+  html.design-liquid-glass .selah-popover,
+  html.design-liquid-glass .selah-sheet,
+  html.design-liquid-glass .selah-toast {
+    background-color: var(--lg-opaque-elevated) !important;
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html.design-liquid-glass .selah-header,
+  html.design-liquid-glass ion-header,
+  html.design-liquid-glass ion-toolbar::part(background),
+  html.design-liquid-glass .selah-card,
+  html.design-liquid-glass .selah-inset-panel,
+  html.design-liquid-glass .selah-floating-bar,
+  html.design-liquid-glass .selah-floating-pill,
+  html.design-liquid-glass .selah-modal-panel,
+  html.design-liquid-glass ion-modal::part(content),
+  html.design-liquid-glass .selah-popover,
+  html.design-liquid-glass .selah-sheet,
+  html.design-liquid-glass .selah-btn-secondary,
+  html.design-liquid-glass .selah-segmented,
+  html.design-liquid-glass .selah-toast {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  html.design-liquid-glass .selah-header,
+  html.design-liquid-glass ion-header,
+  html.design-liquid-glass ion-toolbar::part(background) {
+    background-color: var(--lg-opaque-chrome);
+  }
+  html.design-liquid-glass .selah-card {
+    background-color: var(--lg-opaque-surface);
+  }
+  html.design-liquid-glass .selah-floating-bar,
+  html.design-liquid-glass .selah-floating-pill,
+  html.design-liquid-glass .selah-modal-panel,
+  html.design-liquid-glass ion-modal::part(content),
+  html.design-liquid-glass .selah-popover,
+  html.design-liquid-glass .selah-sheet,
+  html.design-liquid-glass .selah-toast {
+    background-color: var(--lg-opaque-elevated) !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   2. ANDROID MATERIAL 3 EXPRESSIVE (M3E)
+   Pure tonal surface containers + expressive shape morphing, zero glass blur
+   -------------------------------------------------------------------------- */
+html.design-m3-expressive {
+  --m3-surface: #1a2026;
+  --m3-surface-container-lowest: #14191e;
+  --m3-surface-container-low: #212830;
+  --m3-surface-container: #273039;
+  --m3-surface-container-high: #303a44;
+  --m3-surface-container-highest: #3a4550;
+  --m3-primary: #f0b35e;
+  --m3-on-primary: #2b1904;
+  --m3-primary-container: #5c3612;
+  --m3-on-primary-container: #fbebd3;
+  --m3-secondary: #e68a66;
+  --m3-secondary-container: #5a2a18;
+  --m3-on-secondary-container: #ffdcc9;
+  --m3-outline: #7d858e;
+  --m3-outline-variant: #444f5a;
+  --m3-on-surface: #f6f1e8;
+  --m3-on-surface-variant: #c9c1b6;
+  --m3-spring: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* Light mode Material 3 Expressive tokens */
+html.design-m3-expressive:not(.dark) {
+  --m3-surface: #fffcf5;
+  --m3-surface-container-lowest: #ffffff;
+  --m3-surface-container-low: #f9f4eb;
+  --m3-surface-container: #f3ece0;
+  --m3-surface-container-high: #ece3d5;
+  --m3-surface-container-highest: #e5dac9;
+  --m3-primary: #c46f19;
+  --m3-on-primary: #ffffff;
+  --m3-primary-container: #fbebd3;
+  --m3-on-primary-container: #3f230a;
+  --m3-secondary: #d2592e;
+  --m3-secondary-container: #fde2d6;
+  --m3-on-secondary-container: #4a1808;
+  --m3-outline: #7a746b;
+  --m3-outline-variant: #d4ccc0;
+  --m3-on-surface: #2b343d;
+  --m3-on-surface-variant: #576069;
+}
+
+html.design-m3-expressive body {
+  background-color: var(--m3-surface);
+  color: var(--m3-on-surface);
+}
+
+html.design-m3-expressive ion-content {
+  --background: var(--m3-surface);
+}
+
+html.design-m3-expressive ion-content::part(background) {
+  background-color: var(--m3-surface);
+}
+
+/* Expressive typography accents */
+html.design-m3-expressive h1,
+html.design-m3-expressive h2,
+html.design-m3-expressive h3 {
+  letter-spacing: -0.015em;
+}
+
+/* Headers & toolbars: flat tonal surface, no glass blur */
+html.design-m3-expressive .selah-header,
+html.design-m3-expressive ion-header,
+html.design-m3-expressive ion-toolbar::part(background) {
+  background-color: var(--m3-surface-container-low);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-bottom: 1px solid var(--m3-outline-variant);
+  box-shadow: none;
+}
+
+/* Cards & content containers */
+html.design-m3-expressive .selah-card {
+  background-color: var(--m3-surface-container);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: 26px;
+  box-shadow: none;
+  transition:
+    border-radius 200ms var(--m3-spring),
+    background-color 200ms var(--m3-spring),
+    border-color 200ms var(--m3-spring);
+}
+
+html.design-m3-expressive .selah-card-interactive:hover {
+  background-color: var(--m3-surface-container-high);
+  border-color: var(--m3-primary);
+}
+
+html.design-m3-expressive .selah-card-interactive:active {
+  border-radius: 18px;
+}
+
+/* Inset containers */
+html.design-m3-expressive .selah-inset-panel {
+  background-color: var(--m3-surface-container-lowest);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: 20px;
+}
+
+/* Floating Bible in a Year audio bar (tonal high container, no blur) */
+html.design-m3-expressive .selah-floating-bar {
+  background-color: var(--m3-surface-container-high);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: 28px;
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.36);
+}
+
+/* Minimized floating audio recall pill with M3E press morph */
+html.design-m3-expressive .selah-floating-pill {
+  background-color: var(--m3-primary-container);
+  color: var(--m3-on-primary-container);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: 9999px;
+  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.34);
+  transition: border-radius 180ms var(--m3-spring), background-color 180ms var(--m3-spring);
+}
+
+html.design-m3-expressive .selah-floating-pill:active {
+  border-radius: 16px;
+}
+
+/* Modals & bottom sheets */
+html.design-m3-expressive .selah-modal-panel,
+html.design-m3-expressive ion-modal::part(content) {
+  background-color: var(--m3-surface-container-high);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: 28px;
+  box-shadow: 0 14px 36px -10px rgba(0, 0, 0, 0.45);
+}
+
+html.design-m3-expressive .selah-modal-header {
+  background-color: var(--m3-surface-container-high);
+  border-bottom: 1px solid var(--m3-outline-variant);
+}
+
+html.design-m3-expressive .selah-sheet {
+  background-color: var(--m3-surface-container-high);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-top: 1px solid var(--m3-outline-variant);
+  border-top-left-radius: 28px;
+  border-top-right-radius: 28px;
+  box-shadow: 0 -8px 24px -6px rgba(0, 0, 0, 0.34);
+}
+
+/* Popovers, dropdowns & toasts */
+html.design-m3-expressive .selah-popover,
+html.design-m3-expressive .selah-toast {
+  background-color: var(--m3-surface-container-highest) !important;
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+  border: 1px solid var(--m3-outline-variant) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.4) !important;
+}
+
+/* Expressive Pill Buttons with signature M3E press shape morph (9999px -> 14px) */
+html.design-m3-expressive .selah-btn-primary {
+  border-radius: 9999px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  box-shadow: none;
+  transition:
+    border-radius 180ms var(--m3-spring),
+    background-color 180ms var(--m3-spring),
+    transform 180ms var(--m3-spring);
+}
+
+html.design-m3-expressive .selah-btn-primary:active:not(:disabled) {
+  border-radius: 14px;
+}
+
+html.design-m3-expressive .selah-btn-secondary {
+  border-radius: 9999px;
+  background-color: var(--m3-surface-container-highest);
+  border: 1px solid var(--m3-outline-variant);
+  font-weight: 700;
+  transition:
+    border-radius 180ms var(--m3-spring),
+    background-color 180ms var(--m3-spring),
+    border-color 180ms var(--m3-spring);
+}
+
+html.design-m3-expressive .selah-btn-secondary:hover:not(:disabled) {
+  border-color: var(--m3-primary);
+}
+
+html.design-m3-expressive .selah-btn-secondary:active:not(:disabled) {
+  border-radius: 14px;
+}
+
+/* Segmented controls with distinct tonal active indicator */
+html.design-m3-expressive .selah-segmented {
+  background-color: var(--m3-surface-container-lowest);
+  border: 1px solid var(--m3-outline-variant);
+  border-radius: 9999px;
+  padding: 3px;
+}
+
+html.design-m3-expressive .selah-segmented-btn {
+  border-radius: 9999px;
+  font-weight: 700;
+  transition:
+    border-radius 180ms var(--m3-spring),
+    background-color 180ms var(--m3-spring),
+    color 180ms var(--m3-spring);
+}
+
+html.design-m3-expressive .selah-segmented-btn:active {
+  border-radius: 12px;
+}
+
+html.design-m3-expressive .selah-segmented-active {
+  background-color: var(--m3-primary-container) !important;
+  color: var(--m3-on-primary-container) !important;
+  box-shadow: inset 0 0 0 1px rgba(240, 179, 94, 0.35);
+}
+
+/* Chips & inputs */
+html.design-m3-expressive .selah-chip {
+  border-radius: 9999px;
+  background-color: var(--m3-surface-container-highest);
+  border: 1px solid var(--m3-outline-variant);
+  font-weight: 600;
+}
+
+html.design-m3-expressive .selah-input {
+  border-radius: 16px;
+  background-color: var(--m3-surface-container-lowest);
+  border: 1px solid var(--m3-outline-variant);
+}
+
+html.design-m3-expressive .selah-input:focus {
+  border-color: var(--m3-primary);
+  outline: none;
+}
+
+/* --------------------------------------------------------------------------
+   3. REDUCED MOTION ACCESSIBILITY (both Liquid Glass and M3 Expressive)
+   -------------------------------------------------------------------------- */
+@media (prefers-reduced-motion: reduce) {
+  html.design-liquid-glass .selah-card,
+  html.design-liquid-glass .selah-card-interactive,
+  html.design-liquid-glass .selah-floating-pill,
+  html.design-liquid-glass .selah-btn-primary,
+  html.design-liquid-glass .selah-btn-secondary,
+  html.design-liquid-glass .selah-segmented-btn,
+  html.design-m3-expressive .selah-card,
+  html.design-m3-expressive .selah-card-interactive,
+  html.design-m3-expressive .selah-floating-pill,
+  html.design-m3-expressive .selah-btn-primary,
+  html.design-m3-expressive .selah-btn-secondary,
+  html.design-m3-expressive .selah-segmented-btn {
+    transition: none !important;
+  }
+
+  html.design-liquid-glass .selah-card-interactive:active,
+  html.design-liquid-glass .selah-floating-pill:active,
+  html.design-liquid-glass .selah-btn-primary:active,
+  html.design-liquid-glass .selah-btn-secondary:active,
+  html.design-liquid-glass .selah-segmented-btn:active {
+    transform: none !important;
+  }
+
+  html.design-m3-expressive .selah-card-interactive:active {
+    border-radius: 26px !important;
+  }
+
+  html.design-m3-expressive .selah-floating-pill:active,
+  html.design-m3-expressive .selah-btn-primary:active,
+  html.design-m3-expressive .selah-btn-secondary:active,
+  html.design-m3-expressive .selah-segmented-btn:active {
+    border-radius: 9999px !important;
+  }
+}

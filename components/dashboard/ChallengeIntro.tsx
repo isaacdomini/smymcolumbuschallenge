@@ -2,7 +2,7 @@ import React from 'react';
 
 const ChallengeIntro: React.FC = () => {
     return (
-        <div className="bg-gray-800 rounded-lg p-6 md:p-8 text-center mb-8 border border-yellow-500/30">
+        <div className="selah-card bg-gray-800 rounded-lg p-6 md:p-8 text-center mb-8 border border-yellow-500/30">
             <h2 className="text-2xl md:text-3xl font-bold mb-3 text-yellow-400">Welcome to Selah — Daily Christian Challenges!</h2>
             <p className="text-lg text-gray-300 max-w-3xl mx-auto">
                 Join us for a fun and engaging challenge designed to test your Bible knowledge and bring our community together.
