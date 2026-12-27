@@ -1,10 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import { sendAdminNotification, triggerDailyReminders } from '../../services/api';
+import { sendAdminNotification, triggerDailyReminders, triggerReflectionReminders } from '../../services/api';
 import { getGroups } from '../../services/groups';
 import { Group } from '../../types';
 
 type StatusMsg = { text: string; type: 'success' | 'error' | 'info' } | null;
+type Audience = 'all' | 'users' | 'guests' | 'groups';
 
 const NotificationManager: React.FC = () => {
     const { user } = useAuth();
@@ -14,6 +15,7 @@ const NotificationManager: React.FC = () => {
     const [body, setBody] = useState('');
     const [url, setUrl] = useState('/');
     const [selectedGroupIds, setSelectedGroupIds] = useState<string[]>([]);
+    const [audience, setAudience] = useState<Audience>('all');
     const [groups, setGroups] = useState<Group[]>([]);
     const [isSending, setIsSending] = useState(false);
     const [sendStatus, setSendStatus] = useState<StatusMsg>(null);
@@ -21,6 +23,10 @@ const NotificationManager: React.FC = () => {
     // --- Scheduler State ---
     const [isTriggering, setIsTriggering] = useState(false);
     const [schedulerStatus, setSchedulerStatus] = useState<StatusMsg>(null);
+
+    // --- Reflection Reminder State ---
+    const [isTriggeringReflection, setIsTriggeringReflection] = useState(false);
+    const [reflectionStatus, setReflectionStatus] = useState<StatusMsg>(null);
 
     useEffect(() => {
         getGroups()
@@ -45,17 +51,24 @@ const NotificationManager: React.FC = () => {
                 title: title.trim(),
                 body: body.trim(),
                 url: url.trim() || '/',
-                groupIds: selectedGroupIds.length > 0 ? selectedGroupIds : undefined,
+                groupIds: audience === 'groups' && selectedGroupIds.length > 0 ? selectedGroupIds : undefined,
+                audience,
             });
-            const recipientLabel =
-                result.recipients === 'all'
-                    ? 'all subscribed users'
-                    : `${result.recipients} user${result.recipients !== 1 ? 's' : ''}`;
+            const audienceLabels: Record<Audience, string> = {
+                all: 'all devices (including guests)',
+                users: 'logged-in users only',
+                guests: 'guests only',
+                groups: `${selectedGroupIds.length} group${selectedGroupIds.length !== 1 ? 's' : ''}`,
+            };
+            const recipientLabel = typeof result.devices === 'number'
+                ? `${result.devices} device${result.devices !== 1 ? 's' : ''} (${audienceLabels[audience]})`
+                : audienceLabels[audience];
             setSendStatus({ text: `✓ Sent to ${recipientLabel}.`, type: 'success' });
             setTitle('');
             setBody('');
             setUrl('/');
             setSelectedGroupIds([]);
+            setAudience('all');
         } catch (err: any) {
             setSendStatus({ text: err.message || 'Failed to send notification.', type: 'error' });
         } finally {
@@ -87,6 +100,23 @@ const NotificationManager: React.FC = () => {
         }
     };
 
+    const handleTriggerReflectionReminders = async () => {
+        if (!user?.id) return;
+        setIsTriggeringReflection(true);
+        setReflectionStatus(null);
+        try {
+            const result = await triggerReflectionReminders(user.id);
+            setReflectionStatus({
+                text: `✓ Reflection reminder sent to ${result.result?.devicesNotified ?? '?'} device(s).`,
+                type: 'success',
+            });
+        } catch (err: any) {
+            setReflectionStatus({ text: err.message || 'Failed to trigger reflection reminder.', type: 'error' });
+        } finally {
+            setIsTriggeringReflection(false);
+        }
+    };
+
     const charCountColor = body.length > 150 ? 'text-red-400' : body.length > 100 ? 'text-yellow-400' : 'text-gray-400';
 
     return (
@@ -105,45 +135,60 @@ const NotificationManager: React.FC = () => {
                 <form onSubmit={handleSendNotification} className="p-6 space-y-5">
                     {/* Audience selector */}
                     <div>
-                        <label className="block text-sm font-medium text-gray-300 mb-2">
-                            Audience
-                            <span className="ml-2 text-xs text-gray-500 font-normal">
-                                {selectedGroupIds.length === 0
-                                    ? '(All users with push enabled)'
-                                    : `(${selectedGroupIds.length} group${selectedGroupIds.length > 1 ? 's' : ''} selected)`}
-                            </span>
-                        </label>
+                        <label className="block text-sm font-medium text-gray-300 mb-2">Audience</label>
                         <div className="flex flex-wrap gap-2">
-                            {groups.map(g => {
-                                const selected = selectedGroupIds.includes(g.id);
-                                return (
-                                    <button
-                                        key={g.id}
-                                        type="button"
-                                        onClick={() => toggleGroup(g.id)}
-                                        className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-all ${
-                                            selected
-                                                ? 'bg-yellow-500 border-yellow-500 text-gray-900 shadow-lg shadow-yellow-500/20'
-                                                : 'border-gray-600 text-gray-400 hover:border-yellow-500/50 hover:text-gray-200'
-                                        }`}
-                                    >
-                                        {selected && <span className="mr-1">✓</span>}
-                                        {g.name}
-                                    </button>
-                                );
-                            })}
-                            {groups.length === 0 && (
-                                <span className="text-sm text-gray-500 italic">Loading groups...</span>
-                            )}
+                            {([
+                                ['all', 'All devices (including guests)'],
+                                ['users', 'Logged-in users only'],
+                                ['guests', 'Guests only'],
+                                ['groups', 'Specific groups'],
+                            ] as [Audience, string][]).map(([value, label]) => (
+                                <button
+                                    key={value}
+                                    type="button"
+                                    onClick={() => setAudience(value)}
+                                    className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-all ${
+                                        audience === value
+                                            ? 'bg-yellow-500 border-yellow-500 text-gray-900 shadow-lg shadow-yellow-500/20'
+                                            : 'border-gray-600 text-gray-400 hover:border-yellow-500/50 hover:text-gray-200'
+                                    }`}
+                                >
+                                    {audience === value && <span className="mr-1">✓</span>}
+                                    {label}
+                                </button>
+                            ))}
                         </div>
-                        {selectedGroupIds.length > 0 && (
-                            <button
-                                type="button"
-                                onClick={() => setSelectedGroupIds([])}
-                                className="mt-2 text-xs text-gray-500 hover:text-gray-300 underline"
-                            >
-                                Clear selection (send to all)
-                            </button>
+                        {audience === 'groups' && (
+                            <div className="mt-3">
+                                <p className="text-xs text-gray-500 mb-2">
+                                    {selectedGroupIds.length === 0
+                                        ? 'Select one or more groups'
+                                        : `${selectedGroupIds.length} group${selectedGroupIds.length > 1 ? 's' : ''} selected`}
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                    {groups.map(g => {
+                                        const selected = selectedGroupIds.includes(g.id);
+                                        return (
+                                            <button
+                                                key={g.id}
+                                                type="button"
+                                                onClick={() => toggleGroup(g.id)}
+                                                className={`px-3 py-1.5 rounded-full text-sm font-medium border transition-all ${
+                                                    selected
+                                                        ? 'bg-blue-600 border-blue-500 text-white'
+                                                        : 'border-gray-600 text-gray-400 hover:border-blue-500/50 hover:text-gray-200'
+                                                }`}
+                                            >
+                                                {selected && <span className="mr-1">✓</span>}
+                                                {g.name}
+                                            </button>
+                                        );
+                                    })}
+                                    {groups.length === 0 && (
+                                        <span className="text-sm text-gray-500 italic">Loading groups...</span>
+                                    )}
+                                </div>
+                            </div>
                         )}
                     </div>
 
@@ -223,7 +268,7 @@ const NotificationManager: React.FC = () => {
 
                     <button
                         type="submit"
-                        disabled={isSending || !title.trim() || !body.trim()}
+                        disabled={isSending || !title.trim() || !body.trim() || (audience === 'groups' && selectedGroupIds.length === 0)}
                         className="w-full bg-yellow-500 hover:bg-yellow-400 disabled:opacity-50 disabled:cursor-not-allowed text-gray-900 font-bold py-3 px-6 rounded-lg transition-colors flex items-center justify-center gap-2"
                     >
                         {isSending ? (
@@ -233,7 +278,7 @@ const NotificationManager: React.FC = () => {
                         ) : (
                             <>
                                 🔔 Send Notification
-                                {selectedGroupIds.length > 0 && (
+                                {audience === 'groups' && selectedGroupIds.length > 0 && (
                                     <span className="ml-1 font-normal text-gray-800 text-sm">
                                         → {selectedGroupIds.length} group{selectedGroupIds.length > 1 ? 's' : ''}
                                     </span>
@@ -274,6 +319,46 @@ const NotificationManager: React.FC = () => {
                         className="w-full bg-gray-700 hover:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3 px-6 rounded-lg border border-gray-600 transition-colors flex items-center justify-center gap-2"
                     >
                         {isTriggering ? (
+                            <>
+                                <span className="animate-spin">⏳</span> Running job...
+                            </>
+                        ) : (
+                            '▶ Trigger Now'
+                        )}
+                    </button>
+                </div>
+            </div>
+
+            {/* ── Daily Reflection Reminder ────────────────────────────── */}
+            <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
+                <div className="px-6 py-4 border-b border-gray-700 flex items-center gap-3">
+                    <span className="text-2xl">📖</span>
+                    <div>
+                        <h2 className="text-lg font-bold text-white">Daily Reflection Reminder</h2>
+                        <p className="text-sm text-gray-400">
+                            Normally runs automatically at <strong className="text-gray-300">8:00 AM</strong> ET.
+                            Invites every subscribed device, including guests, to read today's reflection.
+                        </p>
+                    </div>
+                </div>
+
+                <div className="px-6 py-5 space-y-4">
+                    {reflectionStatus && (
+                        <div className={`px-4 py-3 rounded-lg text-sm font-medium ${
+                            reflectionStatus.type === 'success' ? 'bg-green-900/50 border border-green-700 text-green-300' :
+                            reflectionStatus.type === 'error'   ? 'bg-red-900/50 border border-red-700 text-red-300' :
+                                                                  'bg-blue-900/50 border border-blue-700 text-blue-300'
+                        }`}>
+                            {reflectionStatus.text}
+                        </div>
+                    )}
+                    <button
+                        type="button"
+                        onClick={handleTriggerReflectionReminders}
+                        disabled={isTriggeringReflection}
+                        className="w-full bg-gray-700 hover:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3 px-6 rounded-lg border border-gray-600 transition-colors flex items-center justify-center gap-2"
+                    >
+                        {isTriggeringReflection ? (
                             <>
                                 <span className="animate-spin">⏳</span> Running job...
                             </>

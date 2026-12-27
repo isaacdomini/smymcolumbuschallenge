@@ -101,6 +101,12 @@ const migrations = [
   `ALTER TABLE push_subscriptions DROP CONSTRAINT IF EXISTS unique_device_token`,
   `ALTER TABLE push_subscriptions ADD CONSTRAINT unique_device_token UNIQUE (device_token)`,
 
+  // Guest push subscriptions: allow rows without a user, keyed by a per-install device id
+  `ALTER TABLE push_subscriptions ALTER COLUMN user_id DROP NOT NULL`,
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS device_id VARCHAR(64)`,
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
+  `CREATE INDEX IF NOT EXISTS idx_push_subscriptions_device_id ON push_subscriptions (device_id)`,
+
 
   // Indexes
   `CREATE INDEX IF NOT EXISTS idx_games_challenge_id ON games(challenge_id)`,

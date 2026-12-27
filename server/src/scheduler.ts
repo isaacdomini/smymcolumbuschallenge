@@ -4,6 +4,7 @@ import { sendDailyReminder } from './services/email.js';
 import { sendPushNotification, sendBatchPushNotification } from './services/push.js';
 import { runDailyGameMaintenance } from './services/maintenance.js';
 import { getGameName } from './utils/game.js';
+import { runDailyReflectionReminderJob } from './services/reflectionReminder.js';
 import { generateDailyMessage, generateGameSuggestion } from './services/ollama.js';
 
 const SUGGESTIONS_PER_GROUP = 3;
@@ -273,6 +274,18 @@ export const initScheduler = () => {
 
     // 2. Daily User Reminders at 7:00 AM and 6:00 PM Eastern Time
     cron.schedule('0 7,18 * * *', runDailyReminderJob, {
+        scheduled: true,
+        timezone: 'America/New_York'
+    });
+
+    // Daily Reflection Reminder at 8:00 AM Eastern Time (all subscribed devices, guests included)
+    cron.schedule('0 8 * * *', async () => {
+        try {
+            await runDailyReflectionReminderJob();
+        } catch (err) {
+            console.error('[ReflectionReminder] Error in daily reflection reminder job:', err);
+        }
+    }, {
         scheduled: true,
         timezone: 'America/New_York'
     });

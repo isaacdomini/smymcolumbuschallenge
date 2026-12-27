@@ -205,7 +205,7 @@ const DailyReading: React.FC = () => {
   );
 
   return (
-    <section className="mb-8 bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700 text-left" aria-label="Bible in a Year daily reading">
+    <section id="daily-reading" className="mb-8 bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700 text-left" aria-label="Bible in a Year daily reading">
       <div className="p-4 sm:p-6 border-b border-gray-700">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">

@@ -2,7 +2,8 @@ import { Router, Request, Response } from 'express';
 import pool from '../db/pool.js';
 import { requireAdmin } from '../middleware/auth.js';
 import { generateDailyMessage, generateGameSuggestion } from '../services/ollama.js';
-import { sendBatchPushNotification } from '../services/push.js';
+import { sendBatchPushNotification, sendPushToAudience, PushAudience } from '../services/push.js';
+import { runDailyReflectionReminderJob } from '../services/reflectionReminder.js';
 import { runDailyReminderJob, runDailyMessageGeneration } from '../scheduler.js';
 
 const router = Router();
@@ -781,14 +782,25 @@ router.put('/feature-flags/:key', async (req: Request, res: Response) => {
 router.post('/notifications/send', async (req: Request, res: Response) => {
     try {
         const { title, body, url, groupIds } = req.body;
+        let audience: string | undefined = req.body.audience;
 
         if (!title || !body) {
             return res.status(400).json({ error: 'Title and body are required' });
         }
 
+        const hasGroups = Array.isArray(groupIds) && groupIds.length > 0;
+        // Backward compatible: older admin clients only send groupIds.
+        if (!audience) audience = hasGroups ? 'groups' : 'all';
+        if (!['all', 'users', 'guests', 'groups'].includes(audience)) {
+            return res.status(400).json({ error: 'audience must be one of: all, users, guests, groups' });
+        }
+
         let userIds: string[] | null = null;
 
-        if (groupIds && Array.isArray(groupIds) && groupIds.length > 0) {
+        if (audience === 'groups') {
+            if (!hasGroups) {
+                return res.status(400).json({ error: 'groupIds is required when audience is groups' });
+            }
             // Resolve user IDs from the selected groups
             const result = await pool.query(
                 `SELECT DISTINCT user_id FROM user_groups WHERE group_id = ANY($1::text[])`,
@@ -796,17 +808,18 @@ router.post('/notifications/send', async (req: Request, res: Response) => {
             );
             userIds = result.rows.map((r: any) => r.user_id);
 
-            if (userIds.length === 0) {
-                return res.status(200).json({ message: 'No users found in selected groups', sent: 0 });
+            if (userIds!.length === 0) {
+                return res.status(200).json({ message: 'No users found in selected groups', sent: 0, audience });
             }
         }
-        // If groupIds is empty/not provided, userIds remains null → sends to all
 
-        await sendBatchPushNotification(userIds, { title, body, url: url || '/' });
+        const devices = await sendPushToAudience(audience as PushAudience, { title, body, url: url || '/' }, userIds);
 
         res.json({
             message: 'Notification dispatched',
-            recipients: userIds ? userIds.length : 'all'
+            audience,
+            recipients: audience === 'groups' ? userIds!.length : audience,
+            devices
         });
     } catch (error) {
         console.error('Error sending admin notification:', error);
@@ -824,6 +837,18 @@ router.post('/scheduler/run-reminders', async (req: Request, res: Response) => {
         res.json({ message: 'Reminder job completed', result });
     } catch (error) {
         console.error('Error running manual reminder job:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// Manually trigger the daily reflection reminder (all subscribed devices, including guests)
+router.post('/scheduler/run-reflection-reminders', async (req: Request, res: Response) => {
+    try {
+        console.log('Manual reflection reminder trigger invoked by admin.');
+        const result = await runDailyReflectionReminderJob();
+        res.json({ message: 'Reflection reminder job completed', result });
+    } catch (error) {
+        console.error('Error running manual reflection reminder job:', error);
         res.status(500).json({ error: 'Internal server error' });
     }
 });

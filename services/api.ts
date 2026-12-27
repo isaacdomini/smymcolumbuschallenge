@@ -1576,8 +1576,8 @@ export const sendAppDeprecationEmailRequest = async (userId: string): Promise<{ 
 
 export const sendAdminNotification = async (
     userId: string,
-    payload: { title: string; body: string; url?: string; groupIds?: string[] }
-): Promise<{ message: string; recipients: number | 'all' }> => {
+    payload: { title: string; body: string; url?: string; groupIds?: string[]; audience?: 'all' | 'users' | 'guests' | 'groups' }
+): Promise<{ message: string; recipients: number | 'all' | string; devices?: number; audience?: string }> => {
     if (USE_MOCK_DATA || await isTestUser()) {
         await simulateDelay(500);
         return { message: 'Mock notification sent', recipients: 'all' };
@@ -1590,6 +1590,24 @@ export const sendAdminNotification = async (
     if (!response.ok) {
         const err = await response.json();
         throw new Error(err.error || 'Failed to send notification');
+    }
+    return await response.json();
+};
+
+export const triggerReflectionReminders = async (
+    userId: string
+): Promise<{ message: string; result: any }> => {
+    if (USE_MOCK_DATA || await isTestUser()) {
+        await simulateDelay(500);
+        return { message: 'Mock reflection reminders triggered', result: { devicesNotified: 0 } };
+    }
+    const response = await apiFetch(`${API_BASE_URL}/admin/scheduler/run-reflection-reminders`, {
+        method: 'POST',
+        headers: await getAuthHeaders(userId),
+    });
+    if (!response.ok) {
+        const err = await response.json();
+        throw new Error(err.error || 'Failed to trigger reflection reminders');
     }
     return await response.json();
 };

@@ -4,7 +4,7 @@ import bcrypt from 'bcrypt';
 import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { sendVerificationEmail, sendPasswordResetEmail, sendAccountDeletionRequestEmail, sendTicketCreatedEmail, sendAdminTicketNotification, sendCheatingAlert, sendAppDeprecationEmail } from '../services/email.js'; // Added new email function
-import { getVapidPublicKey, saveSubscription } from '../services/push.js';
+import { getVapidPublicKey, saveSubscription, detachSubscription } from '../services/push.js';
 import { manualLog, getClientIp } from '../middleware/logger.js';
 import { getFeatureFlag } from '../utils/featureFlags.js';
 import { authenticateToken, authenticateOptional } from '../middleware/auth.js';
@@ -250,23 +250,40 @@ router.get('/vapid-public-key', (req, res) => {
   res.json({ publicKey: getVapidPublicKey() });
 });
 
-router.post('/subscribe', async (req, res) => {
+const cleanDeviceId = (value: unknown): string | null => {
+  if (typeof value !== 'string') return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 64) return null;
+  return trimmed;
+};
+
+router.post('/subscribe', authenticateOptional, async (req: Request, res: Response) => {
   try {
     const { userId, subscription, token, platform } = req.body;
+    const deviceId = cleanDeviceId(req.body.deviceId);
 
-    if (!userId) {
-      return res.status(400).json({ error: 'Missing userId' });
+    // Prefer the authenticated user; fall back to body userId for older installed apps.
+    const resolvedUserId: string | null = req.user?.id || (typeof userId === 'string' && userId ? userId : null);
+
+    if (!resolvedUserId && !deviceId) {
+      return res.status(400).json({ error: 'Missing userId or deviceId' });
     }
 
     if (subscription) {
+      if (typeof subscription.endpoint !== 'string' || !subscription.endpoint) {
+        return res.status(400).json({ error: 'Invalid subscription' });
+      }
       // This is a Web Push subscription
-      await saveSubscription(userId, subscription, 'web');
-      res.status(201).json({ message: 'Web subscription saved successfully' });
+      await saveSubscription(resolvedUserId, subscription, 'web', deviceId);
+      res.status(201).json({ message: 'Web subscription saved successfully', guest: !resolvedUserId });
 
     } else if (token && platform) {
+      if (typeof token !== 'string' || (platform !== 'ios' && platform !== 'android')) {
+        return res.status(400).json({ error: 'Invalid token or platform' });
+      }
       // This is a Native Push subscription
-      await saveSubscription(userId, token, platform);
-      res.status(201).json({ message: 'Native subscription saved successfully' });
+      await saveSubscription(resolvedUserId, token, platform, deviceId);
+      res.status(201).json({ message: 'Native subscription saved successfully', guest: !resolvedUserId });
 
     } else {
       return res.status(400).json({ error: 'Missing subscription or token/platform data' });
@@ -279,7 +296,30 @@ router.post('/subscribe', async (req, res) => {
         return res.status(200).json({ message: 'Subscription already exists' });
       }
     }
+    if (error.code === '23503') { // foreign_key_violation: unknown userId
+      return res.status(400).json({ error: 'Unknown userId' });
+    }
     console.error('Subscription error:', error);
+    res.status(500).json({ error: 'Internal server error' });
+  }
+});
+
+// Called on logout: the device keeps its subscription but is no longer tied to the user,
+// so it becomes a guest subscription (still receives broadcasts and reflection reminders).
+router.post('/push/detach', async (req: Request, res: Response) => {
+  try {
+    const token = typeof req.body?.token === 'string' && req.body.token ? req.body.token : null;
+    const endpoint = typeof req.body?.endpoint === 'string' && req.body.endpoint ? req.body.endpoint : null;
+    const deviceId = cleanDeviceId(req.body?.deviceId);
+
+    if (!token && !endpoint && !deviceId) {
+      return res.status(400).json({ error: 'Missing token, endpoint, or deviceId' });
+    }
+
+    const detached = await detachSubscription({ token, endpoint, deviceId });
+    res.json({ success: true, detached });
+  } catch (error) {
+    console.error('Push detach error:', error);
     res.status(500).json({ error: 'Internal server error' });
   }
 });

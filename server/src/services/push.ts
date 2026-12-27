@@ -76,22 +76,53 @@ function initializeAPN() {
 initializeAPN(); // Initialize on server start
 
 // --- Database Subscription Management ---
-export const saveSubscription = async (userId: string, subscriptionOrToken: any, platform: string) => {
+export const saveSubscription = async (userId: string | null, subscriptionOrToken: any, platform: string, deviceId: string | null = null) => {
     if (platform === 'web') {
         // Handle Web Push subscription
         const subscription = subscriptionOrToken;
         await pool.query(
-            'INSERT INTO push_subscriptions (user_id, endpoint, keys, platform) VALUES ($1, $2, $3, $4) ON CONFLICT (endpoint) DO UPDATE SET user_id = $1, keys = $3, platform = $4, created_at = CURRENT_TIMESTAMP',
-            [userId, subscription.endpoint, JSON.stringify(subscription.keys), platform]
+            `INSERT INTO push_subscriptions (user_id, endpoint, keys, platform, device_id, updated_at)
+             VALUES ($1, $2, $3, 'web', $4, CURRENT_TIMESTAMP)
+             ON CONFLICT (endpoint) DO UPDATE SET
+               user_id = EXCLUDED.user_id,
+               keys = EXCLUDED.keys,
+               platform = 'web',
+               device_id = COALESCE(EXCLUDED.device_id, push_subscriptions.device_id),
+               updated_at = CURRENT_TIMESTAMP`,
+            [userId, subscription.endpoint, JSON.stringify(subscription.keys), deviceId]
         );
     } else {
         // Handle Native Push token (ios or android)
         const token = subscriptionOrToken;
         await pool.query(
-            'INSERT INTO push_subscriptions (user_id, device_token, platform) VALUES ($1, $2, $3) ON CONFLICT (device_token) DO UPDATE SET user_id = $1, platform = $3, created_at = CURRENT_TIMESTAMP',
-            [userId, token, platform]
+            `INSERT INTO push_subscriptions (user_id, device_token, platform, device_id, updated_at)
+             VALUES ($1, $2, $3, $4, CURRENT_TIMESTAMP)
+             ON CONFLICT (device_token) DO UPDATE SET
+               user_id = EXCLUDED.user_id,
+               platform = EXCLUDED.platform,
+               device_id = COALESCE(EXCLUDED.device_id, push_subscriptions.device_id),
+               updated_at = CURRENT_TIMESTAMP`,
+            [userId, token, platform, deviceId]
         );
     }
+};
+
+/**
+ * Turn a device's subscription back into a guest subscription (user_id = NULL).
+ * Matches on the native token, the web endpoint, or the device id.
+ */
+export const detachSubscription = async (target: { token?: string | null; endpoint?: string | null; deviceId?: string | null }): Promise<number> => {
+    const clauses: string[] = [];
+    const params: string[] = [];
+    if (target.token) { params.push(target.token); clauses.push(`device_token = $${params.length}`); }
+    if (target.endpoint) { params.push(target.endpoint); clauses.push(`endpoint = $${params.length}`); }
+    if (target.deviceId) { params.push(target.deviceId); clauses.push(`device_id = $${params.length}`); }
+    if (clauses.length === 0) return 0;
+    const result = await pool.query(
+        `UPDATE push_subscriptions SET user_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE ${clauses.join(' OR ')}`,
+        params
+    );
+    return result.rowCount ?? 0;
 };
 
 const logNotification = async (userId: string | null, type: string, recipient: string, content: any, status: string, error?: string) => {
@@ -106,6 +137,76 @@ const logNotification = async (userId: string | null, type: string, recipient: s
 };
 
 // --- Helper Functions for Sending ---
+
+export interface PushSubscriptionRow {
+    id: number;
+    user_id: string | null;
+    endpoint: string | null;
+    keys: any;
+    device_token: string | null;
+    platform: string | null;
+    device_id?: string | null;
+}
+
+/** Legacy web rows can have platform NULL; treat any row with an endpoint and no platform as web. */
+export const isWebSubscription = (s: PushSubscriptionRow) => (s.platform === 'web' || !s.platform) && !!s.endpoint;
+
+/** One entry per subscription row, and no duplicate sends to the same token/endpoint. */
+export const dedupeSubscriptions = (rows: PushSubscriptionRow[]): PushSubscriptionRow[] => {
+    const seenIds = new Set<number>();
+    const seenTargets = new Set<string>();
+    const out: PushSubscriptionRow[] = [];
+    for (const row of rows) {
+        if (seenIds.has(row.id)) continue;
+        const target = row.device_token ? `t:${row.device_token}` : row.endpoint ? `e:${row.endpoint}` : `id:${row.id}`;
+        if (seenTargets.has(target)) continue;
+        seenIds.add(row.id);
+        seenTargets.add(target);
+        out.push(row);
+    }
+    return out;
+};
+
+export type PushAudience = 'all' | 'users' | 'guests' | 'groups';
+
+/** Build the subscription query for an audience. 'groups' restricts to the given user ids. */
+export const buildAudienceQuery = (audience: PushAudience, userIds: string[] | null = null): { query: string; params: any[] } => {
+    switch (audience) {
+        case 'users':
+            return { query: 'SELECT * FROM push_subscriptions WHERE user_id IS NOT NULL ORDER BY id', params: [] };
+        case 'guests':
+            return { query: 'SELECT * FROM push_subscriptions WHERE user_id IS NULL ORDER BY id', params: [] };
+        case 'groups':
+            return { query: 'SELECT * FROM push_subscriptions WHERE user_id = ANY($1) ORDER BY id', params: [userIds ?? []] };
+        case 'all':
+        default:
+            return { query: 'SELECT * FROM push_subscriptions ORDER BY id', params: [] };
+    }
+};
+
+async function dispatchToSubscriptions(rows: PushSubscriptionRow[], payload: { title: string, body: string, url?: string }) {
+    const subscriptions = dedupeSubscriptions(rows);
+    const webSubscriptions = subscriptions.filter(isWebSubscription);
+    const androidTokens = subscriptions.filter(s => s.platform === 'android' && s.device_token).map(s => s.device_token as string);
+    const iosTokens = subscriptions.filter(s => s.platform === 'ios' && s.device_token).map(s => s.device_token as string);
+
+    const pushPromises = [];
+    if (webSubscriptions.length > 0) pushPromises.push(sendWebPush(webSubscriptions, payload));
+    if (androidTokens.length > 0) pushPromises.push(sendFirebasePush(androidTokens, payload));
+    if (iosTokens.length > 0) pushPromises.push(sendApplePush(iosTokens, payload));
+    await Promise.all(pushPromises);
+    return subscriptions.length;
+}
+
+/** Send to every subscription matching the audience. Returns the number of devices targeted. */
+export const sendPushToAudience = async (audience: PushAudience, payload: { title: string, body: string, url?: string }, userIds: string[] | null = null): Promise<number> => {
+    const { query, params } = buildAudienceQuery(audience, userIds);
+    const result = await pool.query(query, params);
+    if (result.rows.length === 0) return 0;
+    console.log(`Sending push notification to ${result.rows.length} devices (audience: ${audience})`);
+    return dispatchToSubscriptions(result.rows, payload);
+};
+
 
 async function sendWebPush(subscriptions: any[], payload: { title: string, body: string, url?: string }) {
     const webPushPromises = subscriptions.map(async (sub) => {
@@ -235,75 +336,23 @@ async function sendApplePush(tokens: string[], payload: { title: string, body: s
 export const sendPushNotification = async (userId: string, payload: { title: string, body: string, url?: string }) => {
     try {
         const result = await pool.query(
-            'SELECT * FROM push_subscriptions WHERE user_id = $1',
+            'SELECT * FROM push_subscriptions WHERE user_id = $1 ORDER BY id',
             [userId]
         );
 
-        const subscriptions = result.rows;
-        if (subscriptions.length === 0) return;
+        if (result.rows.length === 0) return;
 
-        console.log(`Sending push notification to ${subscriptions.length} devices for user ${userId}`);
-
-        // Filter subscriptions by platform
-        const webSubscriptions = subscriptions.filter(s => s.platform === 'web' && s.endpoint);
-        const androidTokens = subscriptions.filter(s => s.platform === 'android' && s.device_token).map(s => s.device_token);
-        const iosTokens = subscriptions.filter(s => s.platform === 'ios' && s.device_token).map(s => s.device_token);
-
-        const pushPromises = [];
-
-        if (webSubscriptions.length > 0) {
-            pushPromises.push(sendWebPush(webSubscriptions, payload));
-        }
-        if (androidTokens.length > 0) {
-            pushPromises.push(sendFirebasePush(androidTokens, payload));
-        }
-        if (iosTokens.length > 0) {
-            pushPromises.push(sendApplePush(iosTokens, payload));
-        }
-
-        await Promise.all(pushPromises);
-
+        console.log(`Sending push notification to ${result.rows.length} devices for user ${userId}`);
+        await dispatchToSubscriptions(result.rows, payload);
     } catch (error) {
         console.error(`Failed to fetch subscriptions for user ${userId}:`, error);
     }
 };
 
+/** userIds === null sends to every subscription (logged-in users and guests). */
 export const sendBatchPushNotification = async (userIds: string[] | null, payload: { title: string, body: string, url?: string }) => {
     try {
-        let query = 'SELECT * FROM push_subscriptions';
-        let params: any[] = [];
-
-        if (userIds) {
-            query += ' WHERE user_id = ANY($1)';
-            params.push(userIds);
-        }
-
-        const result = await pool.query(query, params);
-        const subscriptions = result.rows;
-
-        if (subscriptions.length === 0) return;
-
-        console.log(`Sending batch push notification to ${subscriptions.length} devices`);
-
-        // Filter subscriptions by platform
-        const webSubscriptions = subscriptions.filter(s => s.platform === 'web' && s.endpoint);
-        const androidTokens = subscriptions.filter(s => s.platform === 'android' && s.device_token).map(s => s.device_token);
-        const iosTokens = subscriptions.filter(s => s.platform === 'ios' && s.device_token).map(s => s.device_token);
-
-        const pushPromises = [];
-
-        if (webSubscriptions.length > 0) {
-            pushPromises.push(sendWebPush(webSubscriptions, payload));
-        }
-        if (androidTokens.length > 0) {
-            pushPromises.push(sendFirebasePush(androidTokens, payload));
-        }
-        if (iosTokens.length > 0) {
-            pushPromises.push(sendApplePush(iosTokens, payload));
-        }
-
-        await Promise.all(pushPromises);
-
+        await sendPushToAudience(userIds ? 'groups' : 'all', payload, userIds);
     } catch (error) {
         console.error('Failed to send batch push notification:', error);
     }

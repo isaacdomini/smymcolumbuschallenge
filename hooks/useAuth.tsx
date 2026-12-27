@@ -2,6 +2,7 @@ import React, { createContext, useContext, useState, useEffect, ReactNode, useCa
 import { User } from '@/types';
 import * as api from '@/services/api';
 import { storage } from '@/utils/storage';
+import { detachPushDevice } from './pushDevice';
 import { jwtDecode } from "jwt-decode";
 import {
   startRegistration,
@@ -124,6 +125,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       }
 
       console.log("Forced logout event received, clearing session.");
+      await detachPushDevice();
       // Manually clear storage here just in case the state updates don't propagate in time
       try {
         await Promise.all([storage.remove('user'), storage.remove('token')]);
@@ -177,9 +179,11 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
   const logout = useCallback(async () => {
     api.logout();
-    setUser(null);
+    await detachPushDevice();
+    // Clear the stored login token before updating state so the push hook re-registers this device as a guest.
     await storage.remove('user');
     await storage.remove('token');
+    setUser(null);
   }, []);
 
   const forgotPassword = async (email: string) => {
