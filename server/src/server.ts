@@ -11,6 +11,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import { initScheduler } from './scheduler.js';
 import { visitLogger } from './middleware/logger.js';
+import { legacyHostMiddleware } from './middleware/legacyHost.js';
 
 dotenv.config();
 
@@ -31,6 +32,9 @@ const limiter = rateLimit({
 });
 
 app.use(cors());
+
+// Old domain (youth.columbuschurch.org): upgrade page, 426 for the API, self-unregistering service worker.
+app.use(legacyHostMiddleware);
 app.use(express.json());
 app.use(visitLogger);
 
