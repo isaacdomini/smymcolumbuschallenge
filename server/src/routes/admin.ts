@@ -776,6 +776,35 @@ router.put('/feature-flags/:key', async (req: Request, res: Response) => {
     }
 });
 
+// --- MINIMUM APP VERSIONS (force update) ---
+
+// Get the per-platform minimum app versions
+router.get('/app-version-settings', async (req: Request, res: Response) => {
+    try {
+        const { getMinimumVersions, toFlatMinimumVersions } = await import('../utils/appSettings.js');
+        res.json(toFlatMinimumVersions(await getMinimumVersions()));
+    } catch (error) {
+        console.error('Error fetching minimum app versions:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
+// Update any of min_ios_version, min_ios_build, min_android_version, min_android_build (null or '' clears)
+router.put('/app-version-settings', async (req: Request, res: Response) => {
+    try {
+        const { validateMinimumVersionsInput, updateMinimumVersions, toFlatMinimumVersions } = await import('../utils/appSettings.js');
+        const validation = validateMinimumVersionsInput(req.body);
+        if (validation.ok === false) {
+            return res.status(400).json({ error: validation.error });
+        }
+        const updated = await updateMinimumVersions(validation.updates);
+        res.json(toFlatMinimumVersions(updated));
+    } catch (error) {
+        console.error('Error updating minimum app versions:', error);
+        res.status(500).json({ error: 'Internal server error' });
+    }
+});
+
 // --- NOTIFICATIONS ---
 
 // Send a custom push notification to users in selected groups (or all users)

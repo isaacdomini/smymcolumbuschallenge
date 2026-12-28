@@ -52,7 +52,7 @@ const MyChallenges: React.FC<MyChallengesProps> = ({ onSelectChallenge, onBack }
             <div
               key={challenge.id}
               onClick={() => onSelectChallenge(challenge.id)}
-              className="bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-700 hover:border-yellow-500 cursor-pointer transition-all transform hover:scale-[1.02]"
+              className="selah-card selah-card-interactive bg-gray-800 p-6 rounded-xl shadow-lg border border-gray-700 hover:border-yellow-500 cursor-pointer transition-all transform hover:scale-[1.02]"
             >
               <h3 className="text-xl font-bold text-white mb-2">{challenge.name}</h3>
               <div className="text-sm text-gray-400">

@@ -3,8 +3,8 @@ self.addEventListener('push', function(event) {
     const data = event.data.json();
     const options = {
       body: data.body,
-      icon: '/vite.svg', // Replace with a better app icon if available
-      badge: '/vite.svg',
+      icon: '/icons/icon-192.webp',
+      badge: '/icons/icon-96.webp',
       vibrate: [100, 50, 100],
       data: {
         url: data.url || '/'

@@ -106,6 +106,8 @@ const migrations = [
   `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS device_id VARCHAR(64)`,
   `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP`,
   `CREATE INDEX IF NOT EXISTS idx_push_subscriptions_device_id ON push_subscriptions (device_id)`,
+  // Devices that schedule their own local reading reminders (refreshed whenever the app syncs)
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS handles_local_reminders BOOLEAN NOT NULL DEFAULT false`,
 
   // Bible in a Year reading progress per user
   `CREATE TABLE IF NOT EXISTS bible_reading_completions (
@@ -352,7 +354,21 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
     generated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE INDEX IF NOT EXISTS idx_staging_games_type ON staging_games(type)`,
-  `CREATE INDEX IF NOT EXISTS idx_staging_games_status ON staging_games(status)`
+  `CREATE INDEX IF NOT EXISTS idx_staging_games_status ON staging_games(status)`,
+
+  // App settings (key/value). Used for the per-platform minimum app versions.
+  // Values stay NULL until an admin sets them, so no app is forced to update by default.
+  `CREATE TABLE IF NOT EXISTS app_settings (
+    key VARCHAR(255) PRIMARY KEY,
+    value TEXT,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `INSERT INTO app_settings (key, value)
+   VALUES ('min_ios_version', NULL), ('min_ios_build', NULL), ('min_android_version', NULL), ('min_android_build', NULL)
+   ON CONFLICT (key) DO NOTHING`,
+
+  // When a device's local reading reminder schedule runs out (replaces the 28-days-since-sync check)
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS local_reminders_until TIMESTAMPTZ`
 ];
 
 async function runMigrations() {

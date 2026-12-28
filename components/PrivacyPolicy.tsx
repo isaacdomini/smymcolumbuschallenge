@@ -22,7 +22,7 @@ const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onBack, onNavigateToDelet
         <p>Last updated: November 13, 2025</p>
         
         <p>
-          This privacy policy ("Policy") describes how SMYM Bible Games ("we," "us," or "our") 
+          This privacy policy ("Policy") describes how Selah — Daily Christian Challenges ("we," "us," or "our") 
           collects, uses, and shares information about you when you use our mobile application 
           (the "App").
         </p>
@@ -67,7 +67,7 @@ const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onBack, onNavigateToDelet
         
         <h3 className="text-xl font-semibold text-yellow-400 pt-4">4. Account Deletion</h3>
         <p>
-          As a user of **SMYM Bible Games**, you may request the deletion of your account and 
+          As a user of **Selah**, you may request the deletion of your account and 
           all associated data at any time.
         </p>
         <p>

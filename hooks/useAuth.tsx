@@ -174,11 +174,13 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
       token: rawUser.token,
     };
 
-    setUser(userToSave);
+    // Store the session before publishing the user, so effects that react to the login
+    // (like local reading reminders) already see the new token.
     await storage.set('user', JSON.stringify(userToSave));
     if (rawUser.token) {
       await storage.set('token', rawUser.token);
     }
+    setUser(userToSave);
   }, []);
 
   const login = async (email: string, pass: string) => {

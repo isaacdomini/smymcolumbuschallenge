@@ -1,0 +1,61 @@
+diff --git a/node_modules/@mediagrid/capacitor-native-audio/android/src/main/java/us/mediagrid/capacitorjs/plugins/nativeaudio/AudioPlayerService.java b/node_modules/@mediagrid/capacitor-native-audio/android/src/main/java/us/mediagrid/capacitorjs/plugins/nativeaudio/AudioPlayerService.java
+index f4dc858..4708c87 100644
+--- a/node_modules/@mediagrid/capacitor-native-audio/android/src/main/java/us/mediagrid/capacitorjs/plugins/nativeaudio/AudioPlayerService.java
++++ b/node_modules/@mediagrid/capacitor-native-audio/android/src/main/java/us/mediagrid/capacitorjs/plugins/nativeaudio/AudioPlayerService.java
+@@ -44,6 +44,9 @@ public class AudioPlayerService extends MediaSessionService {
+                 true
+             )
+             .setWakeMode(C.WAKE_MODE_NETWORK)
++            // Use 15 second jumps for the notification rewind/forward buttons.
++            .setSeekBackIncrementMs(15000)
++            .setSeekForwardIncrementMs(15000)
+             .build();
+         player.setPlayWhenReady(false);
+         mediaSession = new MediaSession.Builder(this, player)
+diff --git a/node_modules/@mediagrid/capacitor-native-audio/ios/Sources/AudioPlayerPlugin/AudioSource.swift b/node_modules/@mediagrid/capacitor-native-audio/ios/Sources/AudioPlayerPlugin/AudioSource.swift
+index 5a65e69..e7bc971 100644
+--- a/node_modules/@mediagrid/capacitor-native-audio/ios/Sources/AudioPlayerPlugin/AudioSource.swift
++++ b/node_modules/@mediagrid/capacitor-native-audio/ios/Sources/AudioPlayerPlugin/AudioSource.swift
+@@ -476,6 +476,34 @@ public class AudioSource: NSObject, AVAudioPlayerDelegate {
+         commandCenter.skipForwardCommand.isEnabled = showSeekForward
+         commandCenter.seekBackwardCommand.isEnabled = false
+         commandCenter.seekForwardCommand.isEnabled = false
++
++        // Allow scrubbing from the Lock Screen / Control Center / Dynamic Island.
++        commandCenter.changePlaybackPositionCommand.removeTarget(nil)
++        commandCenter.changePlaybackPositionCommand.addTarget {
++            [unowned self] event -> MPRemoteCommandHandlerStatus in
++            guard
++                let positionEvent = event
++                    as? MPChangePlaybackPositionCommandEvent
++            else {
++                return .commandFailed
++            }
++
++            var seekTime = positionEvent.positionTime
++            let duration = self.getDuration()
++
++            if seekTime < 0 {
++                seekTime = 0
++            }
++
++            if duration > 0 && seekTime > duration {
++                seekTime = duration
++            }
++
++            self.seek(timeInSeconds: Int64(seekTime))
++
++            return .success
++        }
++        commandCenter.changePlaybackPositionCommand.isEnabled = true
+     }
+ 
+     private func removeRemoteTransportControls() {
+@@ -489,6 +517,7 @@ public class AudioSource: NSObject, AVAudioPlayerDelegate {
+         commandCenter.pauseCommand.removeTarget(nil)
+         commandCenter.skipBackwardCommand.removeTarget(nil)
+         commandCenter.skipForwardCommand.removeTarget(nil)
++        commandCenter.changePlaybackPositionCommand.removeTarget(nil)
+     }
+ 
+     private func updateMetadata() {

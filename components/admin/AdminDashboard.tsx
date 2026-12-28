@@ -13,6 +13,7 @@ import GroupManager from './GroupManager';
 import NotificationManager from './NotificationManager';
 
 import FeatureFlagManager from './FeatureFlagManager';
+import MinimumVersionManager from './MinimumVersionManager';
 import SubmissionViewer from './SubmissionViewer';
 import GameStagingManager from './GameStagingManager';
 
@@ -111,7 +112,12 @@ const AdminDashboard: React.FC = () => {
                 {activeTab === 'groups' && <GroupManager />}
                 {activeTab === 'notifications' && <NotificationManager />}
                 {activeTab === 'users' && <UserManager />}
-                {activeTab === 'features' && <FeatureFlagManager />}
+                {activeTab === 'features' && (
+                    <>
+                        <FeatureFlagManager />
+                        <MinimumVersionManager />
+                    </>
+                )}
                 {activeTab === 'logs' && <LogViewer />}
                 {activeTab === 'support' && <SupportManager />}
             </div>

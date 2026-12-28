@@ -1,7 +1,8 @@
 <?xml version='1.0' encoding='utf-8'?>
 <resources>
-    <string name="app_name">Selah - Daily Bible Challenges</string>
-    <string name="title_activity_main">Selah - Daily Bible Challenges</string>
+    <string name="app_name">Selah</string>
+    <string name="title_activity_main">Selah</string>
     <string name="package_name">com.tesarsoft.smym.christiangames</string>
     <string name="custom_url_scheme">com.tesarsoft.smym.christiangames</string>
+    <string name="audio_player_service_description">Allows Bible in a Year audio to keep playing in the background.</string>
 </resources>

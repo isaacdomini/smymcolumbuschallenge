@@ -164,8 +164,8 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                 disabled={isPasskeyLoading || isLoading}
                 className="w-full flex items-center justify-center gap-3 py-3.5 px-4 rounded-xl font-bold transition-all transform active:scale-[0.98] disabled:opacity-60 border border-yellow-500/40 hover:border-yellow-500/70"
                 style={{
-                  background: 'linear-gradient(135deg, rgba(245,158,11,0.18) 0%, rgba(251,191,36,0.10) 100%)',
-                  color: '#fbbf24',
+                  background: 'linear-gradient(135deg, rgba(216,132,36,0.18) 0%, rgba(240,179,94,0.10) 100%)',
+                  color: '#F0B35E',
                 }}
               >
                 {isPasskeyLoading ? (

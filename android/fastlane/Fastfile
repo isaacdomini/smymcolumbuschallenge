@@ -11,6 +11,16 @@ def aab_path
   File.expand_path("../app/build/outputs/bundle/release/app-release.aab", __dir__)
 end
 
+def skip_store_assets?(options)
+  options[:skip_assets].to_s == "true" || ENV["SKIP_STORE_ASSETS"] == "true"
+end
+
+# Phone screenshots are optional. Only upload them when some are checked in.
+def play_screenshots?
+  dir = File.expand_path("metadata/android/en-US/images/phoneScreenshots", __dir__)
+  Dir.glob(File.join(dir, "*.{png,jpg,jpeg}"), File::FNM_CASEFOLD).any?
+end
+
 # Next version code: ANDROID_VERSION_CODE if set, otherwise one more than the
 # highest code already uploaded to any Play track. Returns nil (keep the code
 # in build.gradle) when Play can't be queried, e.g. for an unsigned dry run.
@@ -53,12 +63,13 @@ platform :android do
     aab_path
   end
 
-  desc "Build the release AAB and upload it to Google Play (track defaults to internal)"
+  desc "Build the release AAB and upload it to Google Play with the store listing (track defaults to internal)"
   lane :deploy do |options|
     build_release(skip_bump: options[:skip_bump])
 
     track = options[:track] || ENV["PLAY_TRACK"] || "internal"
     release_status = options[:release_status] || ENV["PLAY_RELEASE_STATUS"] || "completed"
+    skip_assets = skip_store_assets?(options)
 
     upload_to_play_store(
       package_name: PACKAGE_NAME,
@@ -67,9 +78,28 @@ platform :android do
       aab: aab_path,
       release_status: release_status,
       skip_upload_apk: true,
-      skip_upload_metadata: true,
-      skip_upload_images: true,
-      skip_upload_screenshots: true
+      skip_upload_metadata: skip_assets,
+      skip_upload_images: skip_assets,
+      skip_upload_screenshots: skip_assets || !play_screenshots?,
+      skip_upload_changelogs: false
+    )
+  end
+
+  desc "Upload the store listing text, icon, feature graphic and screenshots without rebuilding the AAB"
+  lane :upload_assets do |options|
+    skip_assets = skip_store_assets?(options)
+    track = options[:track] || ENV["PLAY_TRACK"] || "internal"
+
+    upload_to_play_store(
+      package_name: PACKAGE_NAME,
+      json_key: play_json_key,
+      track: track,
+      skip_upload_aab: true,
+      skip_upload_apk: true,
+      skip_upload_changelogs: true,
+      skip_upload_metadata: skip_assets,
+      skip_upload_images: skip_assets,
+      skip_upload_screenshots: skip_assets || !play_screenshots?
     )
   end
 end

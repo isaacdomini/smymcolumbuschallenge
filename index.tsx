@@ -17,6 +17,11 @@ import '@ionic/react/css/padding.css';
 import '@ionic/react/css/palettes/dark.always.css';
 // ----------------------------------
 
+/* Platform-adaptive design tokens (Apple Liquid Glass / Android Material 3 Expressive) */
+import './theme/platform-design.css';
+import { applyPlatformDesign } from './utils/platformDesign';
+applyPlatformDesign();
+
 /* Initialize Ionic */
 import { setupIonicReact } from '@ionic/react';
 setupIonicReact();

@@ -1,0 +1,4 @@
+Selah has a new name and logo.
+- Bible in a Year audio keeps playing in the background, with lock screen controls
+- The reading day now rolls over at midnight on your device
+- Reading reminders are scheduled on your device

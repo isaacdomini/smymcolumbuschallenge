@@ -42,7 +42,7 @@ const FloatingAudioControls: React.FC<FloatingAudioControlsProps> = ({
         type="button"
         onClick={onRecall}
         aria-label="Show audio controls"
-        className="fixed right-4 z-50 flex items-center gap-2 rounded-full border border-yellow-500/40 bg-gray-800/95 px-3 py-2 text-sm font-semibold text-yellow-300 shadow-lg backdrop-blur"
+        className="selah-floating-pill fixed right-4 z-50 flex items-center gap-2 rounded-full border border-yellow-500/40 bg-gray-800/95 px-3 py-2 text-sm font-semibold text-yellow-300 shadow-lg backdrop-blur"
         style={{ bottom }}
       >
         <span className="relative flex h-2.5 w-2.5">
@@ -59,7 +59,7 @@ const FloatingAudioControls: React.FC<FloatingAudioControlsProps> = ({
 
   return (
     <div
-      className="fixed left-4 right-4 z-50 mx-auto max-w-2xl rounded-2xl border border-yellow-500/30 bg-gray-800/95 px-3 py-3 shadow-2xl backdrop-blur"
+      className="selah-floating-bar fixed left-4 right-4 z-50 mx-auto max-w-2xl rounded-2xl border border-yellow-500/30 bg-gray-800/95 px-3 py-3 shadow-2xl backdrop-blur"
       style={{ bottom }}
       role="region"
       aria-label="Audio controls"
@@ -94,7 +94,7 @@ const FloatingAudioControls: React.FC<FloatingAudioControlsProps> = ({
         <button
           type="button"
           onClick={() => onSeekBy(-15)}
-          className="rounded-lg border border-gray-600 px-3 py-1.5 text-sm font-semibold text-gray-200 hover:border-yellow-500/60"
+          className="selah-btn-secondary rounded-lg border border-gray-600 px-3 py-1.5 text-sm font-semibold text-gray-200 hover:border-yellow-500/60"
           aria-label="Back 15 seconds"
         >
           −15s
@@ -102,7 +102,7 @@ const FloatingAudioControls: React.FC<FloatingAudioControlsProps> = ({
         <button
           type="button"
           onClick={onTogglePlay}
-          className="rounded-full bg-yellow-500 px-5 py-2 text-sm font-bold text-gray-900 hover:bg-yellow-400"
+          className="selah-btn-primary rounded-full bg-yellow-500 px-5 py-2 text-sm font-bold text-gray-900 hover:bg-yellow-400"
           aria-label={isPlaying ? 'Pause' : 'Play'}
         >
           {isPlaying ? 'Pause' : 'Play'}
@@ -110,7 +110,7 @@ const FloatingAudioControls: React.FC<FloatingAudioControlsProps> = ({
         <button
           type="button"
           onClick={() => onSeekBy(15)}
-          className="rounded-lg border border-gray-600 px-3 py-1.5 text-sm font-semibold text-gray-200 hover:border-yellow-500/60"
+          className="selah-btn-secondary rounded-lg border border-gray-600 px-3 py-1.5 text-sm font-semibold text-gray-200 hover:border-yellow-500/60"
           aria-label="Forward 15 seconds"
         >
           +15s

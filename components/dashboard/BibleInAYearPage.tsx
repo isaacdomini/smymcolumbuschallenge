@@ -5,10 +5,16 @@ import { useAuth } from '../../hooks/useAuth';
 import { storage } from '../../utils/storage';
 import AuthModal from '../auth/AuthModal';
 import {
-  API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayInPlanZone,
+  API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
+import { getStoredLocalRemindersFlag, refreshLocalReadingReminders, subscribeLocalReminderOwnership } from '../../services/localReadingReminders';
 import FloatingAudioControls from './FloatingAudioControls';
+import NativeAudioControls from './NativeAudioControls';
+import {
+  getNativeAudioPosition, isNativeBackgroundAudioAvailable, loadNativeAudio, pauseNativeAudio,
+  playNativeAudio, releaseNativeAudio, seekNativeAudio, setNativeAudioEvents,
+} from '../../services/nativeAudio';
 
 interface BibleInAYearPageProps {
   navigate: (path: string, state?: any, options?: { replace?: boolean }) => void;
@@ -70,7 +76,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     let cancelled = false;
     setLoading(true);
     setError(false);
-    const url = day === null ? `${API_BASE_URL}/daily-reading` : `${API_BASE_URL}/daily-reading/${day}`;
+    const url = withDeviceTimeZone(day === null ? `${API_BASE_URL}/daily-reading` : `${API_BASE_URL}/daily-reading/${day}`);
     apiFetch(url)
       .then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
@@ -78,7 +84,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       })
       .then((json: DailyReadingResponse) => {
         if (cancelled) return;
-        loadedDate.current = todayInPlanZone();
+        loadedDate.current = todayOnDevice();
         loadedTodayDay.current = json.today_day;
         setData(json);
       })
@@ -87,18 +93,18 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     return () => { cancelled = true; };
   }, [day, reloadKey]);
 
-  // Plan-zone date the current reading was loaded for, and the today_day it reported
+  // Device-local date the current reading was loaded for, and the today_day it reported
   const loadedDate = useRef<string | null>(null);
   const loadedTodayDay = useRef<number | null>(null);
   const dayRef = useRef<number | null>(day);
   dayRef.current = day;
 
-  // Keep "today" current if the page stays open past midnight ET or the app/tab is
+  // Keep "today" current if the page stays open past local midnight or the app/tab is
   // resumed the next day. If the user was viewing today, follow the new today.
   useEffect(() => {
     const refreshIfDayChanged = () => {
       if (document.visibilityState === 'hidden') return;
-      const today = todayInPlanZone();
+      const today = todayOnDevice();
       if (!loadedDate.current || loadedDate.current === today) return;
       loadedDate.current = today;
       const viewing = dayRef.current;
@@ -189,6 +195,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           if (!completed && has) return prev.filter(dayNumber => dayNumber !== d);
           return prev;
         });
+        // Marking today done cancels its remaining local reminders (and unmarking restores them).
+        refreshLocalReadingReminders().catch(() => { });
       }
     } catch (e) {
       console.error('Failed to update reading completion', e);
@@ -237,6 +245,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         if (!(await sessionStillOwnsSave())) return;
         if (json.preferences) setPrefs(json.preferences);
         setPrefsStatus('Saved');
+        refreshLocalReadingReminders().catch(() => { });
       } catch {
         if (seq === prefsSaveSeq.current && userIdRef.current === queuedUserId) {
           setPrefsStatus('Could not save. Please try again.');
@@ -287,6 +296,21 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     </div>
   );
 
+  // Only label times as device-local while this device actually schedules its own reminders.
+  // If local scheduling failed (or notifications aren't allowed), the server sends them in Eastern Time.
+  const [localReminderTimes, setLocalReminderTimes] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const update = () => {
+      getStoredLocalRemindersFlag()
+        .then(flag => { if (active) setLocalReminderTimes(flag === true); })
+        .catch(() => { });
+    };
+    update();
+    const unsubscribe = subscribeLocalReminderOwnership(update);
+    return () => { active = false; unsubscribe(); };
+  }, [user?.id]);
+
   const hourOptions = (value: number | null, onChange: (v: number | null) => void, label: string) => (
     <select
       aria-label={label}
@@ -296,7 +320,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       className="bg-gray-900 border border-gray-600 rounded-md px-3 py-2 text-gray-100 disabled:opacity-50"
     >
       {Array.from({ length: 24 }, (_, h) => (
-        <option key={h} value={h}>{formatHour(h)} ET</option>
+        <option key={h} value={h}>{formatHour(h)}{localReminderTimes ? '' : ' ET'}</option>
       ))}
       <option value="off">Off</option>
     </select>
@@ -306,12 +330,25 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const readingTopRef = useRef<HTMLDivElement | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
+  const isPlayingRef = useRef(false);
+  isPlayingRef.current = isPlaying;
   const [hasStartedAudio, setHasStartedAudio] = useState(false);
   const [pausedFromFloating, setPausedFromFloating] = useState(false);
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [isFloatingDismissed, setIsFloatingDismissed] = useState(false);
   const audioDay = data?.day ?? null;
+  // Native builds that ship the background audio plugin play through it; web and older
+  // app builds keep the HTML5 <audio> element.
+  const [useNativeAudio, setUseNativeAudio] = useState(isNativeBackgroundAudioAvailable);
+  const useNativeAudioRef = useRef(useNativeAudio);
+  useNativeAudioRef.current = useNativeAudio;
+  // Don't load (and buffer) the episode until the user presses Play, so reading-only visits don't use mobile data.
+  const [nativePlaybackRequested, setNativePlaybackRequested] = useState(false);
+  const currentTimeRef = useRef(0);
+  currentTimeRef.current = currentTime;
+  const durationRef = useRef(0);
+  durationRef.current = duration;
 
   const onAudioPlay = () => {
     setIsPlaying(true);
@@ -320,6 +357,12 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   };
   const onAudioPause = () => {
     setIsPlaying(false);
+  };
+  // The native player reports pauses from the lock screen / notification too, so keep
+  // the floating controls reachable after any pause once playback has started.
+  const onNativePause = () => {
+    setIsPlaying(false);
+    setPausedFromFloating(true);
   };
   const onAudioEnded = () => {
     setIsPlaying(false);
@@ -341,6 +384,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     setCurrentTime(0);
     setDuration(0);
     setIsFloatingDismissed(false);
+    if (useNativeAudioRef.current) pauseNativeAudio().catch(() => { });
   }, [audioDay, lang]);
 
 
@@ -352,7 +396,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const mediaDay = data?.day ?? null;
 
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    if (useNativeAudio || !('mediaSession' in navigator)) return;
     const session = navigator.mediaSession;
 
     const clearSession = () => {
@@ -377,8 +421,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         artist: lang === 'ml' ? 'Fr. Daniel Poovannathil · BIY India' : 'Fr. Mike Schmitz · Ascension',
         album: 'Selah — Bible in a Year',
         artwork: [
-          { src: `${origin}/icons/icon-192.webp`, sizes: '192x192', type: 'image/png' },
-          { src: `${origin}/icons/icon-512.webp`, sizes: '512x512', type: 'image/png' },
+          { src: `${origin}/icons/icon-192.webp`, sizes: '192x192', type: 'image/webp' },
+          { src: `${origin}/icons/icon-512.webp`, sizes: '512x512', type: 'image/webp' },
         ],
       });
     } catch { }
@@ -420,10 +464,10 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     });
 
     return () => { clearSession(); };
-  }, [mediaActive, mediaTitle, mediaDay, lang]);
+  }, [mediaActive, mediaTitle, mediaDay, lang, useNativeAudio]);
 
   useEffect(() => {
-    if (!('mediaSession' in navigator)) return;
+    if (useNativeAudio || !('mediaSession' in navigator)) return;
     const session = navigator.mediaSession;
     if (!mediaActive) {
       try { session.playbackState = 'none'; } catch { }
@@ -442,11 +486,95 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         });
       } catch { }
     }
-  }, [mediaActive, isPlaying, currentTime, duration]);
+  }, [mediaActive, isPlaying, currentTime, duration, useNativeAudio]);
 
   const showFloatingAudio = isPlaying || (hasStartedAudio && pausedFromFloating);
 
+  const nativeTrackUrl = data?.media ? ((lang === 'ml' ? data.media.ml?.audioUrl : data.media.en?.audioUrl) ?? null) : null;
+  const nativeArtist = lang === 'ml' ? 'Fr. Daniel Poovannathil · BIY India' : 'Fr. Mike Schmitz · Ascension';
+
+  // Load the current day's episode into the native player once playback has been requested.
+  useEffect(() => {
+    if (!nativePlaybackRequested || !useNativeAudio || !nativeTrackUrl || mediaDay === null) return;
+    let cancelled = false;
+    loadNativeAudio({
+      url: nativeTrackUrl,
+      title: 'Day ' + mediaDay + ' — ' + (mediaTitle || 'Bible in a Year'),
+      artist: nativeArtist,
+      album: 'Selah — Bible in a Year',
+      artworkUrl: window.location.origin + '/icons/icon-512.webp',
+    }).catch(() => {
+      // Plugin missing or failed to start: fall back to the HTML5 player.
+      if (!cancelled) setUseNativeAudio(false);
+    });
+    return () => { cancelled = true; };
+  }, [nativePlaybackRequested, useNativeAudio, nativeTrackUrl, mediaDay, mediaTitle, nativeArtist]);
+
+  // Keep the page in sync with the native player, including lock screen / notification controls.
+  useEffect(() => {
+    if (!useNativeAudio) return;
+    setNativeAudioEvents({
+      onReady: () => {
+        getNativeAudioPosition().then(pos => { if (pos && pos.duration > 0) setDuration(pos.duration); });
+      },
+      onEnded: () => { onAudioEnded(); setCurrentTime(0); },
+      onStatusChange: (status) => {
+        if (status === 'playing') onAudioPlay();
+        else if (status === 'paused') onNativePause();
+      },
+    });
+    return () => { setNativeAudioEvents({}); };
+  }, [useNativeAudio]);
+
+  // The native player has no timeupdate event, so poll its position while it is loaded.
+  useEffect(() => {
+    if (!useNativeAudio || !nativeTrackUrl) return;
+    let stopped = false;
+    const tick = async () => {
+      const pos = await getNativeAudioPosition();
+      if (stopped || !pos) return;
+      setCurrentTime(pos.currentTime);
+      if (pos.duration > 0) setDuration(pos.duration);
+      // Playback can also be changed from the lock screen / notification, so follow the player.
+      if (pos.isPlaying && !isPlayingRef.current) onAudioPlay();
+      else if (!pos.isPlaying && isPlayingRef.current) onNativePause();
+    };
+    tick();
+    const id = window.setInterval(tick, isPlaying ? 500 : 1500);
+    return () => { stopped = true; window.clearInterval(id); };
+  }, [useNativeAudio, nativeTrackUrl, isPlaying]);
+
+  // Stop native playback when leaving the Bible in a Year page.
+  useEffect(() => () => {
+    if (useNativeAudioRef.current) releaseNativeAudio().catch(() => { });
+  }, []);
+
   const toggleFloatingPlay = () => {
+    if (useNativeAudioRef.current) {
+      if (isPlaying) {
+        setPausedFromFloating(true);
+        pauseNativeAudio().catch(() => { });
+      } else {
+        setNativePlaybackRequested(true);
+        // The episode is only loaded on the first Play, so make sure it's loaded before playing.
+        const loaded = nativeTrackUrl && mediaDay !== null
+          ? loadNativeAudio({
+            url: nativeTrackUrl,
+            title: 'Day ' + mediaDay + ' — ' + (mediaTitle || 'Bible in a Year'),
+            artist: nativeArtist,
+            album: 'Selah — Bible in a Year',
+            artworkUrl: window.location.origin + '/icons/icon-512.webp',
+          })
+          : Promise.resolve();
+        loaded.then(() => playNativeAudio()).catch(() => {
+          // Native playback couldn't start: release the native player and switch to the HTML5 player.
+          releaseNativeAudio().catch(() => { });
+          setIsPlaying(false);
+          setUseNativeAudio(false);
+        });
+      }
+      return;
+    }
     const el = audioRef.current;
     if (!el) return;
     if (el.paused) {
@@ -457,6 +585,14 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     }
   };
   const seekAudioBy = (seconds: number) => {
+    if (useNativeAudioRef.current) {
+      const base = currentTimeRef.current;
+      const limit = durationRef.current > 0 ? durationRef.current : base + seconds;
+      const next = Math.max(0, Math.min(limit, base + seconds));
+      setCurrentTime(next);
+      seekNativeAudio(next).catch(() => { });
+      return;
+    }
     const el = audioRef.current;
     if (!el) return;
     const next = Math.max(0, Math.min((el.duration || 0) || el.currentTime + seconds, el.currentTime + seconds));
@@ -464,6 +600,11 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     setCurrentTime(el.currentTime);
   };
   const seekAudioTo = (seconds: number) => {
+    if (useNativeAudioRef.current) {
+      setCurrentTime(seconds);
+      seekNativeAudio(seconds).catch(() => { });
+      return;
+    }
     const el = audioRef.current;
     if (!el) return;
     el.currentTime = seconds;
@@ -476,16 +617,16 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
       {guestBanner}
 
-      <section className="bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700" aria-label="Bible in a Year reading">
-        <div className="p-4 sm:p-6 border-b border-gray-700">
+      <section className="selah-card bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700" aria-label="Bible in a Year reading">
+        <div className="p-5 sm:p-6 border-b border-gray-700">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <p className="text-xs uppercase tracking-wider text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
-              <h1 lang={lang} className={`font-bold text-white mt-1 ${ml ? 'text-2xl leading-relaxed' : 'text-3xl'}`}>
+              <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
+              <h1 lang={lang} className={`font-bold text-white mt-2 ${ml ? 'text-2xl leading-relaxed' : 'text-3xl'}`}>
                 {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
               </h1>
             </div>
-            <div className="flex bg-gray-900 border border-gray-600 rounded-lg p-0.5 shrink-0" role="group" aria-label="Language">
+            <div className="selah-segmented flex bg-gray-900 border border-gray-600 rounded-lg p-0.5 shrink-0" role="group" aria-label="Language">
               {(['en', 'ml'] as Lang[]).map(l => (
                 <button
                   key={l}
@@ -493,7 +634,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                   onClick={() => chooseLang(l)}
                   aria-pressed={lang === l}
                   lang={l}
-                  className={`px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${lang === l ? 'bg-yellow-500 text-gray-900' : 'text-gray-300 hover:text-white'}`}
+                  className={`selah-segmented-btn px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${lang === l ? 'selah-segmented-active bg-yellow-500 text-gray-900' : 'text-gray-300 hover:text-white'}`}
                 >
                   {l === 'en' ? 'English' : 'മലയാളം'}
                 </button>
@@ -503,7 +644,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
           {data && (
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span lang={lang} className="bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
+              <span lang={lang} className="selah-chip bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
                 {UI.dayOf[lang](data.day, data.total_days)}
               </span>
               <span lang={lang} className="text-gray-300 text-sm">{formatDate(data.date, lang)}</span>
@@ -531,31 +672,42 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         </div>
 
       {data && !error && data.media && (lang === 'ml' ? data.media.ml : data.media.en) && (
-        <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
+        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
           <h2 lang={lang} className={`text-lg font-bold text-yellow-400 mb-4 ${ml ? 'leading-relaxed' : ''}`}>
             {ml ? 'കേൾക്കുക & കാണുക' : 'Listen & Watch'}
           </h2>
 
           {lang === 'en' && data.media.en && (
             <div className="space-y-4">
-              <audio
-                ref={audioRef}
-                key={`en-audio-${data.day}`}
-                controls
-                preload="none"
-                className="w-full"
-                src={data.media.en.audioUrl}
-                onPlay={onAudioPlay}
-                onPlaying={onAudioPlay}
-                onPause={onAudioPause}
-                onEnded={onAudioEnded}
-                onTimeUpdate={onAudioTime}
-                onLoadedMetadata={onAudioTime}
-                onDurationChange={onAudioTime}
-                onError={onAudioEnded}
-              >
-                Your browser does not support audio playback.
-              </audio>
+              {useNativeAudio ? (
+                <NativeAudioControls
+                  isPlaying={isPlaying}
+                  currentTime={currentTime}
+                  duration={duration}
+                  onTogglePlay={toggleFloatingPlay}
+                  onSeekBy={seekAudioBy}
+                  onSeekTo={seekAudioTo}
+                />
+              ) : (
+                <audio
+                  ref={audioRef}
+                  key={`en-audio-${data.day}`}
+                  controls
+                  preload="none"
+                  className="w-full"
+                  src={data.media.en.audioUrl}
+                  onPlay={onAudioPlay}
+                  onPlaying={onAudioPlay}
+                  onPause={onAudioPause}
+                  onEnded={onAudioEnded}
+                  onTimeUpdate={onAudioTime}
+                  onLoadedMetadata={onAudioTime}
+                  onDurationChange={onAudioTime}
+                  onError={onAudioEnded}
+                >
+                  Your browser does not support audio playback.
+                </audio>
+              )}
               <a
                 href={data.media.en.youtubeUrl}
                 target="_blank"
@@ -575,24 +727,35 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
           {lang === 'ml' && data.media.ml && (
             <div className="space-y-4">
-              <audio
-                ref={audioRef}
-                key={`ml-audio-${data.day}`}
-                controls
-                preload="none"
-                className="w-full"
-                src={data.media.ml.audioUrl}
-                onPlay={onAudioPlay}
-                onPlaying={onAudioPlay}
-                onPause={onAudioPause}
-                onEnded={onAudioEnded}
-                onTimeUpdate={onAudioTime}
-                onLoadedMetadata={onAudioTime}
-                onDurationChange={onAudioTime}
-                onError={onAudioEnded}
-              >
-                Your browser does not support audio playback.
-              </audio>
+              {useNativeAudio ? (
+                <NativeAudioControls
+                  isPlaying={isPlaying}
+                  currentTime={currentTime}
+                  duration={duration}
+                  onTogglePlay={toggleFloatingPlay}
+                  onSeekBy={seekAudioBy}
+                  onSeekTo={seekAudioTo}
+                />
+              ) : (
+                <audio
+                  ref={audioRef}
+                  key={`ml-audio-${data.day}`}
+                  controls
+                  preload="none"
+                  className="w-full"
+                  src={data.media.ml.audioUrl}
+                  onPlay={onAudioPlay}
+                  onPlaying={onAudioPlay}
+                  onPause={onAudioPause}
+                  onEnded={onAudioEnded}
+                  onTimeUpdate={onAudioTime}
+                  onLoadedMetadata={onAudioTime}
+                  onDurationChange={onAudioTime}
+                  onError={onAudioEnded}
+                >
+                  Your browser does not support audio playback.
+                </audio>
+              )}
               <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ paddingTop: '56.25%' }}>
                 <iframe
                   key={`ml-video-${data.day}`}
@@ -691,7 +854,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       </section>
 
       {/* Day selector: available to everyone */}
-      <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6">
+      <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h2 className="text-lg font-bold text-white">{user ? 'Your reading progress' : 'Browse days'}</h2>
           <button type="button" onClick={() => setShowGrid(g => !g)} className="text-sm text-yellow-400 hover:underline">
@@ -766,7 +929,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
       {/* Notification settings for logged-in users */}
       {user && (
-        <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6">
+        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6">
           <h2 className="text-lg font-bold text-white">Reading reminder notifications</h2>
           <label className="mt-3 flex items-center gap-2 text-gray-200">
             <input
@@ -788,7 +951,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               <p className="text-xs text-gray-400 mt-1">Only sent if today's reading isn't marked done yet.</p>
             </div>
           </div>
-          <p className="text-xs text-gray-500 mt-3">Times are Eastern Time. Defaults are 7:00 AM and 7:00 PM. Choose "Off" to skip a reminder.</p>
+          <p className="text-xs text-gray-500 mt-3">{localReminderTimes ? "Times are in your device's local time." : 'Times are Eastern Time.'} Defaults are 7:00 AM and 7:00 PM. Choose "Off" to skip a reminder.</p>
           {prefsStatus && <p className={`text-sm mt-2 ${prefsStatus === 'Saved' ? 'text-green-400' : 'text-red-400'}`}>{prefsStatus}</p>}
         </section>
       )}

@@ -40,11 +40,11 @@ const Modal: React.FC<ModalProps> = ({ onClose, children, title }) => {
         <div className="flex min-h-full items-center justify-center p-4 text-center sm:p-0">
           {/* Modal panel */}
           <div 
-            className="relative transform overflow-hidden rounded-xl bg-gray-800 text-left shadow-2xl transition-all sm:my-8 w-full max-w-md animate-fade-in border border-gray-700"
+            className="selah-modal-panel relative transform overflow-hidden rounded-xl bg-gray-800 text-left shadow-2xl transition-all sm:my-8 w-full max-w-md animate-fade-in border border-gray-700"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-6 py-4 border-b border-gray-700 bg-gray-800/50">
+            <div className="selah-modal-header flex items-center justify-between px-6 py-4 border-b border-gray-700 bg-gray-800/50">
                 <h3 className="text-xl font-bold leading-6 text-yellow-400 truncate pr-4" id="modal-title">
                 {title}
                 </h3>

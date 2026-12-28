@@ -9,7 +9,7 @@ import { manualLog, getClientIp } from '../middleware/logger.js';
 import { getFeatureFlag } from '../utils/featureFlags.js';
 import { authenticateToken, authenticateOptional } from '../middleware/auth.js';
 import { getCompletedDays, setDayCompleted, getReadingPreferences, updateReadingPreferences, TOTAL_READING_DAYS } from '../services/bibleReadingProgress.js';
-import { getDailyReading } from '../services/dailyReading.js';
+import { getDailyReading, resolveTimeZone } from '../services/dailyReading.js';
 
 const router = Router();
 if (!process.env.JWT_SECRET) {
@@ -36,8 +36,11 @@ try {
 }
 
 // --- VERSION CHECK ---
-router.get('/version', (req, res) => {
-  res.json({ version: appVersion });
+router.get('/version', async (req, res) => {
+  const { getMinimumVersions } = await import('../utils/appSettings.js');
+  const minimumVersions = await getMinimumVersions();
+  // minimumVersions values are null until an admin sets them (native apps treat null as "no minimum")
+  res.json({ version: appVersion, minimumVersions });
 });
 
 // Helper to get 'YYYY-MM-DD' in Eastern Time
@@ -255,7 +258,8 @@ router.get('/bible-reading/progress', authenticateToken, async (req: Request, re
       getCompletedDays(userId),
       getReadingPreferences(userId),
     ]);
-    const today = getDailyReading(null);
+    const today = getDailyReading(null, new Date(), resolveTimeZone(req.query.tz));
+    res.set('Cache-Control', 'private, no-cache');
     res.json({
       completedDays,
       totalDays: TOTAL_READING_DAYS,
@@ -335,6 +339,14 @@ router.post('/subscribe', authenticateOptional, async (req: Request, res: Respon
   try {
     const { userId, subscription, token, platform } = req.body;
     const deviceId = cleanDeviceId(req.body.deviceId);
+    // Only an explicit boolean changes whether this device schedules its own reading reminders.
+    const handlesLocalReminders: boolean | null = typeof req.body.handlesLocalReminders === 'boolean' ? req.body.handlesLocalReminders : null;
+    // When the device's local reminder schedule runs out. Ignore anything that isn't a valid date.
+    let localRemindersUntil: Date | null = null;
+    if (typeof req.body.localRemindersUntil === 'string') {
+      const parsed = new Date(req.body.localRemindersUntil);
+      if (Number.isFinite(parsed.getTime())) localRemindersUntil = parsed;
+    }
 
     // Prefer the authenticated user; fall back to body userId for older installed apps.
     const resolvedUserId: string | null = req.user?.id || (typeof userId === 'string' && userId ? userId : null);
@@ -348,7 +360,7 @@ router.post('/subscribe', authenticateOptional, async (req: Request, res: Respon
         return res.status(400).json({ error: 'Invalid subscription' });
       }
       // This is a Web Push subscription
-      await saveSubscription(resolvedUserId, subscription, 'web', deviceId);
+      await saveSubscription(resolvedUserId, subscription, 'web', deviceId, handlesLocalReminders, localRemindersUntil);
       res.status(201).json({ message: 'Web subscription saved successfully', guest: !resolvedUserId });
 
     } else if (token && platform) {
@@ -356,7 +368,7 @@ router.post('/subscribe', authenticateOptional, async (req: Request, res: Respon
         return res.status(400).json({ error: 'Invalid token or platform' });
       }
       // This is a Native Push subscription
-      await saveSubscription(resolvedUserId, token, platform, deviceId);
+      await saveSubscription(resolvedUserId, token, platform, deviceId, handlesLocalReminders, localRemindersUntil);
       res.status(201).json({ message: 'Native subscription saved successfully', guest: !resolvedUserId });
 
     } else {
@@ -564,10 +576,10 @@ router.get('/verify-email', async (req: Request, res: Response) => {
               extend: {
                 colors: {
                   gray: {
-                    900: '#111827',
-                    800: '#1f2937',
-                    700: '#374151',
-                    100: '#f3f4f6',
+                    900: '#20272E',
+                    800: '#2B343D',
+                    700: '#3E4852',
+                    100: '#F6F1E8',
                   }
                 }
               }
@@ -642,7 +654,7 @@ router.get('/verify-email', async (req: Request, res: Response) => {
             theme: {
               extend: {
                 colors: {
-                  gray: { 900: '#111827', 800: '#1f2937', 700: '#374151', 100: '#f3f4f6' }
+                  gray: { 900: '#20272E', 800: '#2B343D', 700: '#3E4852', 100: '#F6F1E8' }
                 }
               }
             }
@@ -691,17 +703,17 @@ router.get('/reset-password', async (req: Request, res: Response) => {
             extend: {
               colors: {
                 gray: {
-                  900: '#111827',
-                  800: '#1f2937',
-                  700: '#374151',
-                  600: '#4b5563',
-                  400: '#9ca3af',
-                  300: '#d1d5db',
-                  100: '#f3f4f6',
+                  900: '#20272E',
+                  800: '#2B343D',
+                  700: '#3E4852',
+                  600: '#646C74',
+                  400: '#B3ABA0',
+                  300: '#D4CCC0',
+                  100: '#F6F1E8',
                 },
                 yellow: {
-                  400: '#facc15',
-                  500: '#eab308',
+                  400: '#F0B35E',
+                  500: '#E9A24A',
                 }
               }
             }
@@ -880,7 +892,7 @@ router.get('/reset-password', async (req: Request, res: Response) => {
             theme: {
               extend: {
                 colors: {
-                  gray: { 900: '#111827', 800: '#1f2937', 700: '#374151', 100: '#f3f4f6' }
+                  gray: { 900: '#20272E', 800: '#2B343D', 700: '#3E4852', 100: '#F6F1E8' }
                 }
               }
             }
@@ -926,17 +938,17 @@ router.post('/reset-password', async (req: Request, res: Response) => {
               extend: {
                 colors: {
                   gray: {
-                    900: '#111827',
-                    800: '#1f2937',
-                    700: '#374151',
-                    600: '#4b5563',
-                    400: '#9ca3af',
-                    300: '#d1d5db',
-                    100: '#f3f4f6',
+                    900: '#20272E',
+                    800: '#2B343D',
+                    700: '#3E4852',
+                    600: '#646C74',
+                    400: '#B3ABA0',
+                    300: '#D4CCC0',
+                    100: '#F6F1E8',
                   },
                   yellow: {
-                    400: '#facc15',
-                    500: '#eab308',
+                    400: '#F0B35E',
+                    500: '#E9A24A',
                   }
                 }
               }
@@ -979,7 +991,7 @@ router.post('/reset-password', async (req: Request, res: Response) => {
             theme: {
               extend: {
                 colors: {
-                  gray: { 900: '#111827', 800: '#1f2937', 700: '#374151', 100: '#f3f4f6' }
+                  gray: { 900: '#20272E', 800: '#2B343D', 700: '#3E4852', 100: '#F6F1E8' }
                 }
               }
             }

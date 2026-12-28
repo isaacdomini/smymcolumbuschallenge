@@ -5,6 +5,7 @@ import { PushNotifications, Token, PushNotificationSchema, ActionPerformed } fro
 import { apiFetch } from '../services/api';
 import { getDeviceId, rememberPushTarget, getPushAuthHeaders, enqueueDeviceWrite, getPushSessionEpoch } from './pushDevice';
 import { storage } from '../utils/storage';
+import { getStoredLocalRemindersFlag, getStoredLocalRemindersUntil, refreshLocalReadingReminders } from '../services/localReadingReminders';
 
 const VITE_API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -43,10 +44,20 @@ async function postSubscription(payload: Record<string, unknown>, userId: string
         if (epoch !== getPushSessionEpoch() || tokenBeforeSend !== tokenAtStart) {
             return new Response(JSON.stringify({ message: 'Skipped stale subscription update' }), { status: 409 });
         }
+        // Native builds that schedule local reading reminders tell the server, so it doesn't also push them.
+        const handlesLocalReminders = await getStoredLocalRemindersFlag();
+        // Coverage end of the local schedule, so re-registering the token doesn't extend server suppression.
+        const localRemindersUntil = handlesLocalReminders === true ? await getStoredLocalRemindersUntil() : null;
         return apiFetch(`${VITE_API_URL}/subscribe`, {
             method: 'POST',
             headers,
-            body: JSON.stringify({ ...payload, deviceId, ...(userId && tokenAtStart ? { userId } : {}) })
+            body: JSON.stringify({
+                ...payload,
+                deviceId,
+                ...(userId && tokenAtStart ? { userId } : {}),
+                ...(typeof handlesLocalReminders === 'boolean' ? { handlesLocalReminders } : {}),
+                ...(localRemindersUntil ? { localRemindersUntil } : {}),
+            })
         });
     });
 }
@@ -195,6 +206,12 @@ export const usePushNotifications = () => {
             registerWebPush();
         }
     }, [userId, registerNativePush, registerWebPush, saveNativeToken]);
+
+    // Rebuild local reading reminders on launch, whenever the login state changes, and once
+    // the notification permission prompt has been answered (granting it doesn't change userId).
+    useEffect(() => {
+        refreshLocalReadingReminders().catch(() => { });
+    }, [userId, notificationPermission]);
 
     // Keep this instance's token saver registered with the shared native listeners.
     useEffect(() => {

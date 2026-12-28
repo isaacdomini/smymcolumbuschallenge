@@ -1,6 +1,18 @@
 import pool from '../db/pool.js';
 import { getDailyReading, todayInPlanZone, PLAN_START } from './dailyReading.js';
-import { sendPushToAudienceWithResult, sendPushToSubscriptionRows, sendPushNotificationWithResult, PushDeliveryResult, PushSubscriptionRow } from './push.js';
+import { sendPushToSubscriptionRows, PushDeliveryResult, PushSubscriptionRow } from './push.js';
+
+/**
+ * Devices on a recent native build schedule their own local reading reminders.
+ * Skip them for reading reminders only; once the device's local schedule has run out,
+ * server push resumes as a safety net. Broadcasts and other reminders ignore this.
+ */
+// Devices on newer builds report when their local schedule runs out (local_reminders_until).
+// Devices that haven't reported one yet fall back to 28 days since their last sync.
+export const NOT_HANDLED_LOCALLY_SQL = `NOT (handles_local_reminders = true AND (
+    local_reminders_until > NOW()
+    OR (local_reminders_until IS NULL AND updated_at > NOW() - INTERVAL '28 days')
+))`;
 
 export interface PushPayload {
     title: string;
@@ -86,7 +98,8 @@ export const runDailyReflectionReminderJob = async (now: Date = new Date()) => {
         };
     }
     const payload = buildReflectionReminderPayload(reading);
-    const delivery = await sendPushToAudienceWithResult('all', payload);
+    const rows = await pool.query(`SELECT * FROM push_subscriptions WHERE ${NOT_HANDLED_LOCALLY_SQL} ORDER BY id`);
+    const delivery = await sendPushToSubscriptionRows(rows.rows as PushSubscriptionRow[], payload);
     const failed = delivery.retryableFailures + delivery.permanentFailures;
     console.log(`[ReadingReminder] Sent to ${delivery.delivered} of ${delivery.targeted} device(s), ${failed} failed: ${payload.body}`);
     return {
@@ -236,16 +249,26 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
     for (const u of users.rows) {
         if (!u.enabled) continue;
         try {
-            if (u.morning_hour !== null && isSlotDue(Number(u.morning_hour), hour) && !u.completed_today) {
+            const morningDue = u.morning_hour !== null && isSlotDue(Number(u.morning_hour), hour) && !u.completed_today;
+            const eveningDue = u.evening_hour !== null && isSlotDue(Number(u.evening_hour), hour) && !u.completed_today;
+            if (!morningDue && !eveningDue) continue;
+            // Only this user's devices that don't schedule their own local reminders.
+            const devices = await pool.query(
+                `SELECT * FROM push_subscriptions WHERE user_id = $1 AND ${NOT_HANDLED_LOCALLY_SQL} ORDER BY id`,
+                [u.user_id]
+            );
+            const targets = devices.rows as PushSubscriptionRow[];
+            if (targets.length === 0) continue;
+            if (morningDue) {
                 if (await claimDispatch(u.user_id, date, 'morning')) {
-                    if (await deliver(u.user_id, date, 'morning', () => sendPushNotificationWithResult(u.user_id, morningPayload))) {
+                    if (await deliver(u.user_id, date, 'morning', () => sendPushToSubscriptionRows(targets, morningPayload))) {
                         result.morningSent++;
                     }
                 }
             }
-            if (u.evening_hour !== null && isSlotDue(Number(u.evening_hour), hour) && !u.completed_today) {
+            if (eveningDue) {
                 if (await claimDispatch(u.user_id, date, 'evening')) {
-                    if (await deliver(u.user_id, date, 'evening', () => sendPushNotificationWithResult(u.user_id, eveningPayload))) {
+                    if (await deliver(u.user_id, date, 'evening', () => sendPushToSubscriptionRows(targets, eveningPayload))) {
                         result.eveningSent++;
                     }
                 }
@@ -264,7 +287,7 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
             [date]
         );
         if ((legacy.rowCount ?? 0) === 0) {
-            const guests = await pool.query('SELECT * FROM push_subscriptions WHERE user_id IS NULL ORDER BY id');
+            const guests = await pool.query(`SELECT * FROM push_subscriptions WHERE user_id IS NULL AND ${NOT_HANDLED_LOCALLY_SQL} ORDER BY id`);
             for (const guest of guests.rows as PushSubscriptionRow[]) {
                 const recipientKey = `sub:${guest.id}`;
                 try {

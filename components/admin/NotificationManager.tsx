@@ -283,7 +283,7 @@ const NotificationManager: React.FC = () => {
                                     <p className="text-gray-400 text-xs mt-0.5 line-clamp-2">
                                         {body || 'Notification body text...'}
                                     </p>
-                                    <p className="text-gray-600 text-xs mt-1">SMYM Bible Games · now</p>
+                                    <p className="text-gray-600 text-xs mt-1">Selah · now</p>
                                 </div>
                             </div>
                         </div>

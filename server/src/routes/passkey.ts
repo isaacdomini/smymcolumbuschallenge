@@ -26,7 +26,7 @@ const JWT_SECRET = process.env.JWT_SECRET;
 // In development we allow localhost.
 const IS_DEV = process.env.NODE_ENV === 'development';
 const RP_ID = IS_DEV ? 'localhost' : 'smymgame.tesarsoft.com';
-const RP_NAME = 'SMYM Columbus Bible Games';
+const RP_NAME = 'Selah';
 const EXPECTED_ORIGINS = IS_DEV
   ? ['http://localhost:5173', 'http://localhost:3000']
   : ['https://smymgame.tesarsoft.com'];

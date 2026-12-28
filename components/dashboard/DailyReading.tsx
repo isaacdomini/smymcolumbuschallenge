@@ -4,7 +4,7 @@ import { apiFetch } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { storage } from '../../utils/storage';
 import {
-  API_BASE_URL, DailyReadingResponse, Lang, UI, formatDate, readStoredLang, todayInPlanZone,
+  API_BASE_URL, DailyReadingResponse, Lang, UI, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
 
@@ -26,7 +26,7 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
   useEffect(() => {
     const refreshIfDayChanged = () => {
       if (document.visibilityState === 'hidden') return;
-      const today = todayInPlanZone();
+      const today = todayOnDevice();
       if (loadedDate.current && loadedDate.current !== today) {
         loadedDate.current = today;
         setReloadKey(k => k + 1);
@@ -48,14 +48,14 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
     let cancelled = false;
     setLoading(true);
     setError(false);
-    apiFetch(`${API_BASE_URL}/daily-reading`)
+    apiFetch(withDeviceTimeZone(`${API_BASE_URL}/daily-reading`))
       .then(res => {
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         return res.json();
       })
       .then((json: DailyReadingResponse) => {
         if (cancelled) return;
-        loadedDate.current = todayInPlanZone();
+        loadedDate.current = todayOnDevice();
         setData(json);
       })
       .catch(() => { if (!cancelled) setError(true); })
@@ -99,12 +99,12 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
   })();
 
   return (
-    <section id="daily-reading" className="mb-8 bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700 text-left" aria-label="Bible in a Year daily reading">
-      <div className="p-4 sm:p-6">
+    <section id="daily-reading" className="selah-card mb-8 bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700 text-left" aria-label="Bible in a Year daily reading">
+      <div className="p-5 sm:p-6">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-xs uppercase tracking-wider text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
-            <h2 lang={lang} className={`font-bold text-white mt-1 ${ml ? 'text-xl leading-relaxed' : 'text-2xl'}`}>
+            <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
+            <h2 lang={lang} className={`font-bold text-white mt-2 ${ml ? 'text-xl leading-relaxed' : 'text-2xl'}`}>
               {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
             </h2>
           </div>
@@ -123,7 +123,7 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
         {error && !loading && (
           <div className="py-4 text-center">
             <p lang={lang} className="text-red-400 mb-3">{UI.error[lang]}</p>
-            <button onClick={() => setReloadKey(k => k + 1)} className="bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-2 px-5 rounded-lg">
+            <button onClick={() => setReloadKey(k => k + 1)} className="selah-btn-primary bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-2 px-5 rounded-lg">
               {UI.retry[lang]}
             </button>
           </div>
@@ -132,7 +132,7 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
         {data && !error && (
           <>
             <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span lang={lang} className="bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
+              <span lang={lang} className="selah-chip bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
                 {UI.dayOf[lang](data.day, data.total_days)}
               </span>
               <span lang={lang} className="text-gray-300 text-sm">{formatDate(data.date, lang)}</span>
@@ -161,7 +161,7 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
               <button
                 type="button"
                 onClick={openFull}
-                className="bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-2.5 px-5 rounded-lg transition-colors"
+                className="selah-btn-primary bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-2.5 px-5 rounded-lg transition-colors"
               >
                 Read Today's Full Reading →
               </button>

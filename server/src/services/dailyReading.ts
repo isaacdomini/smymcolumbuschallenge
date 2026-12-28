@@ -186,10 +186,27 @@ function mediaForDay(day: number): DayMedia {
 
 // --- Schedule -------------------------------------------------------------
 
-/** Today's calendar date (YYYY-MM-DD) in America/New_York. */
-export function todayInPlanZone(now: Date = new Date()): string {
+/**
+ * Validate an optional IANA time zone (e.g. from ?tz=). Missing or invalid values
+ * fall back to America/New_York so older callers keep the previous behavior.
+ */
+export function resolveTimeZone(tz: unknown): string {
+  const value = Array.isArray(tz) ? tz[0] : tz;
+  if (typeof value !== 'string') return PLAN_TIME_ZONE;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > 100) return PLAN_TIME_ZONE;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
+    return trimmed;
+  } catch {
+    return PLAN_TIME_ZONE;
+  }
+}
+
+/** Today's calendar date (YYYY-MM-DD) in the given time zone (default America/New_York). */
+export function todayInPlanZone(now: Date = new Date(), timeZone: string = PLAN_TIME_ZONE): string {
   const parts = new Intl.DateTimeFormat('en-CA', {
-    timeZone: PLAN_TIME_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
+    timeZone: resolveTimeZone(timeZone), year: 'numeric', month: '2-digit', day: '2-digit',
   }).formatToParts(now);
   const get = (t: string) => parts.find(p => p.type === t)!.value;
   return `${get('year')}-${get('month')}-${get('day')}`;
@@ -283,8 +300,8 @@ export function getPlanDay(day: number) {
   return result;
 }
 
-export function getDailyReading(requestedDay: number | null, now: Date = new Date()) {
-  const today = todayInPlanZone(now);
+export function getDailyReading(requestedDay: number | null, now: Date = new Date(), timeZone: string = PLAN_TIME_ZONE) {
+  const today = todayInPlanZone(now, timeZone);
   const schedule = scheduleForDate(today);
   const day = requestedDay ?? schedule.today_day;
   const planDay = getPlanDay(day);
@@ -302,4 +319,20 @@ export function getDailyReading(requestedDay: number | null, now: Date = new Dat
     slot_labels: p.metadata.slot_labels,
     media: mediaForDay(day),
   };
+}
+
+export interface ScheduleTitle { day: number; en: string; ml: string }
+
+let scheduleTitles: ScheduleTitle[] | null = null;
+
+/** Short reading summary for every plan day (e.g. "Genesis 1–2, Psalm 19"), used by local reminders. */
+export function getScheduleTitles(): ScheduleTitle[] {
+  if (!scheduleTitles) {
+    const p = loadPlan();
+    scheduleTitles = p.days.map(d => {
+      const labels = (lang: Lang) => d.readings.map(r => r.label?.[lang]).filter(Boolean).slice(0, 3).join(', ');
+      return { day: d.day, en: labels('en'), ml: labels('ml') };
+    });
+  }
+  return scheduleTitles;
 }

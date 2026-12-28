@@ -440,7 +440,7 @@ const Tile: React.FC<{ char?: string; status: 'empty' | 'correct' | 'present' | 
   const statusClasses = {
     empty: 'border-gray-600',
     absent: 'bg-gray-700 border-gray-700',
-    present: 'bg-yellow-500 border-yellow-500',
+    present: 'bg-[#eab308] border-[#eab308]',
     correct: 'bg-green-600 border-green-600',
   };
   const animationDelay = isRevealing ? `${index * 350}ms` : '0ms';
@@ -485,7 +485,7 @@ const Keyboard: React.FC<{ onKeyPress: (key: string) => void; letterStatuses: { 
             const status = letterStatuses[key];
             const keyClasses = {
               correct: 'bg-green-600 hover:bg-green-700',
-              present: 'bg-yellow-500 hover:bg-yellow-600',
+              present: 'bg-[#eab308] hover:bg-[#ca8a04]',
               absent: 'bg-gray-700 hover:bg-gray-600',
               default: 'bg-gray-500 hover:bg-gray-600'
             };

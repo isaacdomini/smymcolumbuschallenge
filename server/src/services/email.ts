@@ -177,13 +177,13 @@ export const sendVerificationEmail = async (email: string, token: string, host?:
   try {
     await sendMail({
       to: email,
-      subject: 'Verify Your Email for SMYM Bible Games',
+      subject: 'Verify Your Email for Selah',
       html: `
         <div style="font-family: sans-serif; color: #333;">
-          <h2>Welcome to the SMYM Bible Games!</h2>
+          <h2>Welcome to the Selah!</h2>
           <p>Please click the link below to verify your email address and start playing:</p>
           <p>
-            <a href="${apiVerificationUrl}" style="background-color: #EAB308; color: #1F2937; padding: 10px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
+            <a href="${apiVerificationUrl}" style="background-color: #E9A24A; color: #20272E; padding: 10px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
               Verify Email
             </a>
           </p>
@@ -193,10 +193,10 @@ export const sendVerificationEmail = async (email: string, token: string, host?:
       `,
     });
     console.log(`Verification email sent to ${email}`);
-    await logNotification(null, 'email_verification', email, { subject: 'Verify Your Email for SMYM Bible Games', body: 'HTML content omitted' }, 'sent');
+    await logNotification(null, 'email_verification', email, { subject: 'Verify Your Email for Selah', body: 'HTML content omitted' }, 'sent');
   } catch (error: any) {
     console.error(`Failed to send verification email to ${email}:`, error);
-    await logNotification(null, 'email_verification', email, { subject: 'Verify Your Email for SMYM Bible Games' }, 'failed', error.message);
+    await logNotification(null, 'email_verification', email, { subject: 'Verify Your Email for Selah' }, 'failed', error.message);
   }
 };
 
@@ -218,7 +218,7 @@ export const sendDailyReminder = async (email: string, name: string, gameType: s
                             Play Now
                         </a>
                     </p>
-                    <p style="font-size: 12px; color: #666;">Good luck!<br/>SMYM Columbus Team</p>
+                    <p style="font-size: 12px; color: #666;">Good luck!<br/>Selah Team</p>
                 </div>
             `,
     });
@@ -238,11 +238,11 @@ export const sendPasswordResetEmail = async (email: string, token: string, host?
   try {
     await sendMail({
       to: email,
-      subject: 'Password Reset Request for SMYM Bible Games',
+      subject: 'Password Reset Request for Selah',
       html: `
           <div style="font-family: sans-serif; color: #333;">
             <h2>Password Reset Request</h2>
-            <p>You requested a password reset for your SMYM Bible Games account.</p>
+            <p>You requested a password reset for your Selah account.</p>
             <p>Please click the button below to reset your password. This link will expire in 1 hour.</p>
             <p>
               <a href="${resetUrl}" style="background-color: #DC2626; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
@@ -255,10 +255,10 @@ export const sendPasswordResetEmail = async (email: string, token: string, host?
         `,
     });
     console.log(`Password reset email sent to ${email}`);
-    await logNotification(null, 'email_password_reset', email, { subject: 'Password Reset Request for SMYM Bible Games' }, 'sent');
+    await logNotification(null, 'email_password_reset', email, { subject: 'Password Reset Request for Selah' }, 'sent');
   } catch (error: any) {
     console.error(`Failed to send password reset email to ${email}:`, error);
-    await logNotification(null, 'email_password_reset', email, { subject: 'Password Reset Request for SMYM Bible Games' }, 'failed', error.message);
+    await logNotification(null, 'email_password_reset', email, { subject: 'Password Reset Request for Selah' }, 'failed', error.message);
   }
 };
 
@@ -269,7 +269,7 @@ export const sendAccountDeletionRequestEmail = async (userEmail: string, userId:
   try {
     await sendMail({
       to: adminEmail,
-      subject: '[ACTION REQUIRED] Account Deletion Request for SMYM Bible Games',
+      subject: '[ACTION REQUIRED] Account Deletion Request for Selah',
       html: `
           <div style="font-family: sans-serif; color: #333;">
             <h2>Account Deletion Request</h2>
@@ -401,12 +401,12 @@ export const sendAppDeprecationEmail = async (userEmail: string, userId: string)
   try {
     await sendMail({
       to: userEmail,
-      subject: 'Action Required: Update SMYM Christian Games App',
+      subject: 'Action Required: Update Selah App',
       html: `
           <div style="font-family: sans-serif; color: #333;">
             <h2 style="color: #DC2626;">App Update Required</h2>
             <p>Hi there,</p>
-            <p>You are currently using an older, unsupported version of the SMYM App. To continue playing the daily challenges and accessing all features, please update to our new app.</p>
+            <p>You are currently using an older, unsupported version of the Selah app. To continue playing the daily challenges and accessing all features, please update to our new app.</p>
             <p>
               <a href="${playStoreUrl}" style="background-color: #2563EB; color: white; padding: 12px 24px; text-decoration: none; border-radius: 6px; font-weight: bold; display: inline-block; margin: 20px 0;">
                 Download New App from Play Store
@@ -418,9 +418,9 @@ export const sendAppDeprecationEmail = async (userEmail: string, userId: string)
         `,
     });
     console.log(`App deprecation email sent to ${userEmail}`);
-    await logNotification(userId, 'app_deprecation_email', userEmail, { subject: 'Action Required: Update SMYM Christian Games App' }, 'sent');
+    await logNotification(userId, 'app_deprecation_email', userEmail, { subject: 'Action Required: Update Selah App' }, 'sent');
   } catch (error: any) {
     console.error(`Failed to send app deprecation email to ${userEmail}:`, error);
-    await logNotification(userId, 'app_deprecation_email', userEmail, { subject: 'Action Required: Update SMYM Christian Games App' }, 'failed', error.message);
+    await logNotification(userId, 'app_deprecation_email', userEmail, { subject: 'Action Required: Update Selah App' }, 'failed', error.message);
   }
 };

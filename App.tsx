@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback, Suspense, lazy, useMemo } from 'react';
+import React, { useState, useEffect, useCallback, Suspense, lazy, useMemo, useRef } from 'react';
 import { Toaster } from 'react-hot-toast';
 import { BannerMessage } from '@/components/BannerMessage';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
@@ -44,10 +44,12 @@ import { Capacitor } from '@capacitor/core';
 import { StatusBar, Style } from '@capacitor/status-bar';
 import { App as CapacitorApp, URLOpenListenerEvent } from '@capacitor/app';
 import { PushNotifications } from '@capacitor/push-notifications';
+import { refreshLocalReadingReminders, registerLocalReminderTapHandler } from './services/localReadingReminders';
 import { Badge } from '@capawesome/capacitor-badge';
 import { IonApp, IonContent, IonRefresher, IonRefresherContent } from '@ionic/react';
 import { RefresherEventDetail } from '@ionic/core';
 import { version as APP_VERSION } from './package.json';
+import { isUpdateRequired } from './utils/appVersion';
 
 // A simple loading component for Suspense
 const LoadingFallback: React.FC = () => (
@@ -220,11 +222,19 @@ const JoinByInvite: React.FC<{ code: string; user: User | null; navigate: (path:
   );
 };
 
+interface UpdateGateInfo {
+  platform: 'ios' | 'android';
+  currentVersion: string;
+  currentBuild: string;
+  requiredVersion: string | null;
+  requiredBuild: number | null;
+}
+
 const App: React.FC = () => {
   return (
     <AuthProvider>
       <GroupProvider>
-        <Toaster position="top-center" />
+        <Toaster position="top-center" toastOptions={{ className: "selah-toast" }} />
         <IonApp>
           <MainContent />
         </IonApp>
@@ -257,6 +267,7 @@ const MainContent: React.FC = () => {
   const [globalMessage, setGlobalMessage] = useState<string | null>(null);
   const [isMaintenance, setIsMaintenance] = useState(false);
   const [isBlockedApp, setIsBlockedApp] = useState(false);
+  const [updateGate, setUpdateGate] = useState<UpdateGateInfo | null>(null);
   const [deprecationEmailStatus, setDeprecationEmailStatus] = useState<{ sent: boolean, timestamp: string } | null>(null);
   const [deprecationEmailSending, setDeprecationEmailSending] = useState(false);
 
@@ -332,6 +343,15 @@ const MainContent: React.FC = () => {
         });
       }
     };
+
+    // Local reading reminders (native builds with the plugin): rebuild on open and on resume.
+    refreshLocalReadingReminders().catch(() => { });
+    registerLocalReminderTapHandler((path) => navigateRef.current(path)).catch(() => { });
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener('resume', () => {
+        refreshLocalReadingReminders().catch(() => { });
+      });
+    }
 
     const addResumeListener = () => {
       if (Capacitor.isNativePlatform()) {
@@ -430,8 +450,56 @@ const MainContent: React.FC = () => {
       CapacitorApp.addListener('resume', checkVersion);
     }
 
+    // Force update: native apps older than the admin-set minimum for their platform
+    // get a blocking "Update Required" screen. Web browsers are never checked.
+    const checkMinimumVersion = async () => {
+      if (!Capacitor.isNativePlatform()) return;
+      const platform = Capacitor.getPlatform();
+      if (platform !== 'ios' && platform !== 'android') return;
+
+      try {
+        const response = await fetch('/api/version', { cache: 'no-store' });
+        if (!response.ok) {
+          // Fail open: don't keep blocking on an earlier result if the check can't be completed.
+          setUpdateGate(null);
+          return;
+        }
+        const data = await response.json();
+        const minimum = data?.minimumVersions?.[platform];
+        if (!minimum) {
+          setUpdateGate(null);
+          return;
+        }
+
+        const info = await CapacitorApp.getInfo();
+        if (isUpdateRequired(info.version, info.build, minimum.version, minimum.build)) {
+          setUpdateGate({
+            platform,
+            currentVersion: info.version,
+            currentBuild: info.build,
+            requiredVersion: minimum.version ?? null,
+            requiredBuild: minimum.build ?? null,
+          });
+        } else {
+          setUpdateGate(null);
+        }
+      } catch (e) {
+        // Fail open: if the check fails, let the user keep using the app.
+        console.error('Failed to check minimum app version', e);
+        setUpdateGate(null);
+      }
+    };
+
+    checkMinimumVersion();
+
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener('resume', checkMinimumVersion);
+    }
+
   }, []);
 
+
+  const navigateRef = useRef<(path: string) => void>(() => { });
 
   const navigate = useCallback((path: string, state?: any, options?: { replace?: boolean }) => {
     if (options?.replace) {
@@ -441,6 +509,7 @@ const MainContent: React.FC = () => {
     }
     setLocationPath(path);
   }, []);
+  navigateRef.current = navigate;
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -669,7 +738,7 @@ const MainContent: React.FC = () => {
       if (gameToPlay.revisitBlocked) {
         return (
           <div className="flex flex-col items-center justify-center min-h-[50vh] p-8 text-center animate-fade-in">
-            <div className="bg-gray-800 p-8 rounded-xl shadow-2xl max-w-md w-full border border-gray-700">
+            <div className="selah-card bg-gray-800 p-8 rounded-xl shadow-2xl max-w-md w-full border border-gray-700">
               <div className="text-5xl mb-6">🔒</div>
               <h2 className="text-2xl font-bold text-white mb-4">Access Restricted</h2>
               <p className="text-gray-300 text-lg mb-8">
@@ -772,7 +841,7 @@ const MainContent: React.FC = () => {
                             navigate(`/game/${game.id}`);
                           }
                         }}
-                        className={`w-full font-bold py-3 px-8 rounded-lg text-xl shadow-lg transition-transform transform hover:scale-105 ${isSubmitted ? 'bg-green-600 hover:bg-green-700 text-white' : (isInProgress ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'bg-yellow-500 hover:bg-yellow-600 text-gray-900')}`}
+                        className={`selah-btn-primary w-full font-bold py-3 px-8 rounded-lg text-xl shadow-lg transition-transform transform hover:scale-105 ${isSubmitted ? 'bg-green-600 hover:bg-green-700 text-white' : (isInProgress ? 'bg-orange-500 hover:bg-orange-600 text-white' : 'bg-yellow-500 hover:bg-yellow-600 text-gray-900')}`}
                       >
                         {label}
                       </button>
@@ -787,12 +856,12 @@ const MainContent: React.FC = () => {
                   </button>
                 )}
 
-                <button onClick={() => navigate('/history')} className="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg text-xl shadow-lg transition-transform transform hover:scale-105">
+                <button onClick={() => navigate('/history')} className="selah-btn-primary w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-8 rounded-lg text-xl shadow-lg transition-transform transform hover:scale-105">
                   View Challenge Roadmap
                 </button>
               </div>
             ) : (
-              <p className="text-center text-lg bg-gray-800 p-4 rounded-lg">Please log in or sign up to participate!</p>
+              <p className="selah-card text-center text-lg bg-gray-800 p-4 rounded-lg">Please log in or sign up to participate!</p>
             )}
           </div>
         )}
@@ -825,6 +894,43 @@ const MainContent: React.FC = () => {
     );
   }
 
+  if (updateGate) {
+    const storeUrl = updateGate.platform === 'ios'
+      ? 'https://apps.apple.com/us/app/selah-daily-bible-challenges/id6755280478'
+      : 'https://play.google.com/store/apps/details?id=com.tesarsoft.smym.christiangames';
+    const storeName = updateGate.platform === 'ios' ? 'App Store' : 'Google Play Store';
+    const formatVersion = (version: string | null, build: string | number | null) => {
+      if (version && build !== null && build !== undefined && build !== '') return version + ' (' + build + ')';
+      if (version) return version;
+      if (build !== null && build !== undefined && build !== '') return 'build ' + build;
+      return '';
+    };
+
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center bg-gray-900 z-[9999] fixed inset-0">
+        <div className="selah-card bg-gray-800 border border-gray-700 p-8 rounded-2xl shadow-2xl max-w-md w-full mx-auto z-50">
+          <img src="/icons/selah-mark.png" alt="Selah" width={88} height={88} className="w-[88px] h-[88px] rounded-3xl mx-auto mb-6 shadow-lg" />
+          <h2 className="text-3xl font-bold text-white mb-4">Update Required</h2>
+          <p className="text-gray-200 text-lg mb-6">
+            A newer version of <span className="text-yellow-400 font-semibold">Selah</span> is available. Please update from the {storeName} to keep going.
+          </p>
+          <div className="bg-gray-900/60 border border-gray-700 rounded-xl p-4 mb-6 text-sm text-gray-300 space-y-1">
+            <p>Your version: <span className="text-white font-semibold">{formatVersion(updateGate.currentVersion, updateGate.currentBuild)}</span></p>
+            <p>Required version: <span className="text-yellow-400 font-semibold">{formatVersion(updateGate.requiredVersion, updateGate.requiredBuild)}</span></p>
+          </div>
+          <button
+            onClick={() => {
+              window.open(storeUrl, '_system');
+            }}
+            className="selah-btn-primary w-full bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-4 px-8 rounded-xl text-xl shadow-lg transition-transform transform hover:scale-105"
+          >
+            Update on the {storeName}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   if (isBlockedApp) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center bg-gray-900 z-[9999] fixed inset-0">
@@ -832,7 +938,7 @@ const MainContent: React.FC = () => {
           <div className="text-7xl mb-6">⚠️</div>
           <h2 className="text-3xl font-bold text-white mb-6 uppercase tracking-wider">App Deprecated</h2>
           <p className="text-gray-100 text-xl font-semibold mb-8">
-            This version of the app is no longer supported. Please uninstall it and download the new <span className="text-yellow-400">SMYM Christian Games</span> app from the Google Play Store to continue playing.
+            This version of the app is no longer supported. Please uninstall it and download the new <span className="text-yellow-400">Selah</span> app from the Google Play Store to continue playing.
           </p>
           <button
             onClick={() => {
@@ -861,7 +967,7 @@ const MainContent: React.FC = () => {
   return (
     <IonApp>
       {locationPath.startsWith('/game/') ? (
-        <header className="bg-gray-800 shadow-md relative z-20 pt-safe-top">
+        <header className="selah-header bg-gray-800 shadow-md relative z-20 pt-safe-top">
           <div className="container mx-auto px-4 py-3 flex items-center">
             <button onClick={() => navigate('/')} className="flex items-center gap-1.5 text-gray-300 hover:text-yellow-400 transition-colors">
               <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
@@ -882,7 +988,10 @@ const MainContent: React.FC = () => {
           </IonRefresher>
         )}
 
-        <main className="container mx-auto p-4 md:p-6 pt-safe-top pb-safe-bottom">
+        <main
+          className="container mx-auto px-4 pt-5 pb-6 md:px-6 md:pt-7"
+          style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
+        >
           {globalMessage && (
             <div className="mb-4 p-4 text-center bg-green-700 text-white rounded-lg shadow-lg animate-fade-in">
               {globalMessage}
