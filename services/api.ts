@@ -276,7 +276,7 @@ export const login = async (email: string, pass: string): Promise<User> => {
     }
 };
 
-export const signup = async (name: string, email: string, pass: string, emailNotifications: boolean): Promise<{ message: string }> => {
+export const signup = async (name: string, email: string, pass: string): Promise<{ message: string }> => {
     const useMock = USE_MOCK_DATA; // ONLY use mock data in dev mode
     if (useMock) {
         await simulateDelay(500);
@@ -291,7 +291,7 @@ export const signup = async (name: string, email: string, pass: string, emailNot
         const response = await apiFetch(`${API_BASE_URL}/signup`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ name, email, password: pass, emailNotifications }),
+            body: JSON.stringify({ name, email, password: pass }),
         });
 
         if (!response.ok) {
