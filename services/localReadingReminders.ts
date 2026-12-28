@@ -149,6 +149,9 @@ function buildNotifications(inputs: ScheduleInputs, titles: Titles, now: Date) {
   for (let offset = 0; offset < WINDOW_DAYS; offset++) {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
     const dateStr = localDateStr(date);
+    // Dates before the plan starts only preview Day 1, so don't schedule reminders for them.
+    // Jan 1, 2027 and later dates inside the window are still scheduled.
+    if (dateStr < PLAN_START) continue;
     const day = planDayForLocalDate(dateStr);
     if (inputs.loggedIn && inputs.completedDays.has(day)) continue;
     const summary = titles[String(day)]?.[lang] || '';
