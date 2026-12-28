@@ -35,6 +35,12 @@ server/dist
 
 android
 ios
+# Keep Xcode Cloud build scripts tracked
+!ios/
+ios/*
+!ios/App/
+ios/App/*
+!ios/App/ci_scripts/
 
 
 # Push notification keys
