@@ -1,5 +1,5 @@
 import pool from '../db/pool.js';
-import { getDailyReading, todayInPlanZone } from './dailyReading.js';
+import { getDailyReading, todayInPlanZone, PLAN_START } from './dailyReading.js';
 import { sendPushToAudienceWithResult, sendPushToSubscriptionRows, sendPushNotificationWithResult, PushDeliveryResult, PushSubscriptionRow } from './push.js';
 
 export interface PushPayload {
@@ -67,9 +67,25 @@ export async function getReflectionReminderPayload(now: Date = new Date()): Prom
 }
 
 /** Manual admin trigger: send today's Bible in a Year reading reminder to every subscribed device. */
-export const runDailyReflectionReminderJob = async () => {
+export const runDailyReflectionReminderJob = async (now: Date = new Date()) => {
     console.log('[ReadingReminder] Manual Bible in a Year reading reminder...');
-    const payload = await getReflectionReminderPayload();
+    let reading: any = null;
+    try {
+        reading = getDailyReading(null, now);
+    } catch (err) {
+        console.error('[ReadingReminder] Failed to load Bible in a Year reading:', err);
+    }
+    if (isBeforePlanStart(reading, now)) {
+        console.log('[ReadingReminder] ' + todayInPlanZone(now) + ' is before the Bible in a Year start (' + PLAN_START + '); skipping manual reading reminder.');
+        return {
+            skipped: true,
+            reason: 'before_plan_start',
+            devicesNotified: 0,
+            devicesTargeted: 0,
+            devicesFailed: 0,
+        };
+    }
+    const payload = buildReflectionReminderPayload(reading);
     const delivery = await sendPushToAudienceWithResult('all', payload);
     const failed = delivery.retryableFailures + delivery.permanentFailures;
     console.log(`[ReadingReminder] Sent to ${delivery.delivered} of ${delivery.targeted} device(s), ${failed} failed: ${payload.body}`);
@@ -82,6 +98,16 @@ export const runDailyReflectionReminderJob = async () => {
         url: payload.url,
     };
 };
+
+/**
+ * True while the Bible in a Year plan hasn't started yet (before Jan 1, 2027 in ET).
+ * Before the start date getDailyReading returns Day 1 as a preview, which shouldn't trigger reminders.
+ * Falls back to the calendar date if the reading itself couldn't be loaded.
+ */
+export function isBeforePlanStart(reading: { is_preview?: boolean } | null | undefined, now: Date = new Date()): boolean {
+    if (reading && typeof reading.is_preview === 'boolean') return reading.is_preview;
+    return todayInPlanZone(now) < PLAN_START;
+}
 
 export function hourInPlanZone(now: Date = new Date()): number {
     const h = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(now);
@@ -181,6 +207,10 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
         reading = getDailyReading(null, now);
     } catch (err) {
         console.error('[ReadingReminder] Failed to load Bible in a Year reading:', err);
+    }
+    if (isBeforePlanStart(reading, now)) {
+        console.log('[ReadingReminder] ' + date + ' is before the Bible in a Year start (' + PLAN_START + '); skipping reading reminders.');
+        return result;
     }
     const day: number | null = reading?.day ?? null;
     result.day = day;
