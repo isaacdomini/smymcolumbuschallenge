@@ -459,7 +459,11 @@ const MainContent: React.FC = () => {
 
       try {
         const response = await fetch('/api/version', { cache: 'no-store' });
-        if (!response.ok) return;
+        if (!response.ok) {
+          // Fail open: don't keep blocking on an earlier result if the check can't be completed.
+          setUpdateGate(null);
+          return;
+        }
         const data = await response.json();
         const minimum = data?.minimumVersions?.[platform];
         if (!minimum) {
@@ -482,6 +486,7 @@ const MainContent: React.FC = () => {
       } catch (e) {
         // Fail open: if the check fails, let the user keep using the app.
         console.error('Failed to check minimum app version', e);
+        setUpdateGate(null);
       }
     };
 

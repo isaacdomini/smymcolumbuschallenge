@@ -365,7 +365,10 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
   )`,
   `INSERT INTO app_settings (key, value)
    VALUES ('min_ios_version', NULL), ('min_ios_build', NULL), ('min_android_version', NULL), ('min_android_build', NULL)
-   ON CONFLICT (key) DO NOTHING`
+   ON CONFLICT (key) DO NOTHING`,
+
+  // When a device's local reading reminder schedule runs out (replaces the 28-days-since-sync check)
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS local_reminders_until TIMESTAMPTZ`
 ];
 
 async function runMigrations() {

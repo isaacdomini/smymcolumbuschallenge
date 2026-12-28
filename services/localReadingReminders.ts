@@ -2,7 +2,7 @@ import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { apiFetch } from './api';
 import { storage } from '../utils/storage';
-import { getDeviceId, getPushAuthHeaders, enqueueDeviceWrite } from '../hooks/pushDevice';
+import { getDeviceId, getPushAuthHeaders, enqueueDeviceWrite, getPushSessionEpoch } from '../hooks/pushDevice';
 
 // Native apps that ship @capacitor/local-notifications schedule Bible in a Year reading
 // reminders on the device, in the device's local time. Web browsers and older app builds
@@ -17,6 +17,8 @@ const WINDOW_DAYS = 29;
 const GUEST_REMINDER_HOUR = 7;
 const TITLES_KEY = 'biy-schedule-titles';
 const FLAG_KEY = 'handles-local-reminders';
+// ISO time when the last successfully scheduled local reminders run out.
+const UNTIL_KEY = 'local-reminders-until';
 
 // Reminder IDs: 20000000 + YYYYMMDD * 2 + (evening ? 1 : 0). Always within 20000000..219982463.
 const ID_BASE = 20000000;
@@ -108,6 +110,18 @@ async function authToken(): Promise<string | null> {
   try { return await storage.get('token'); } catch { return null; }
 }
 
+interface Session { epoch: number; token: string | null }
+
+async function currentSession(): Promise<Session> {
+  return { epoch: getPushSessionEpoch(), token: await authToken() };
+}
+
+/** False once the user logged out or a different account logged in since the session was captured. */
+async function isSameSession(session: Session): Promise<boolean> {
+  if (session.epoch !== getPushSessionEpoch()) return false;
+  return (await authToken()) === session.token;
+}
+
 async function loadInputs(): Promise<ScheduleInputs> {
   const token = await authToken();
   if (!token) {
@@ -129,6 +143,15 @@ async function loadInputs(): Promise<ScheduleInputs> {
     eveningHour: prefs.eveningReminderHour === undefined ? 19 : prefs.eveningReminderHour,
     completedDays: new Set<number>(Array.isArray(json.completedDays) ? json.completedDays : []),
   };
+}
+
+/**
+ * When the schedule built at `now` runs out: local midnight at the end of the last day in the
+ * window (today + 28 days). The server uses this, not subscription activity, to decide when to
+ * resume its own push reminders for this device.
+ */
+function scheduleCoverageEnd(now: Date): Date {
+  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + WINDOW_DAYS, 0, 0, 0, 0);
 }
 
 async function cancelScheduledReminders(): Promise<void> {
@@ -179,20 +202,54 @@ function buildNotifications(inputs: ScheduleInputs, titles: Titles, now: Date) {
   return notifications;
 }
 
-/** Tell the server whether this device handles its own reading reminders. */
-async function reportHandlesLocalReminders(handles: boolean): Promise<void> {
-  try { await storage.set(FLAG_KEY, handles ? 'true' : 'false'); } catch { }
+const ownershipListeners = new Set<() => void>();
+
+/** Notifies when this device starts or stops handling its own reading reminders. */
+export function subscribeLocalReminderOwnership(listener: () => void): () => void {
+  ownershipListeners.add(listener);
+  return () => { ownershipListeners.delete(listener); };
+}
+
+async function storeOwnership(handles: boolean, until: string | null | undefined): Promise<void> {
+  let changed = false;
+  try {
+    changed = (await storage.get(FLAG_KEY)) !== (handles ? 'true' : 'false');
+    await storage.set(FLAG_KEY, handles ? 'true' : 'false');
+    if (!handles) await storage.remove(UNTIL_KEY);
+    else if (until) await storage.set(UNTIL_KEY, until);
+  } catch { }
+  if (changed) ownershipListeners.forEach(listener => { try { listener(); } catch { } });
+}
+
+/**
+ * Tell the server whether this device handles its own reading reminders.
+ * `until` is the coverage end of a newly built schedule; leave it undefined to keep the stored one.
+ */
+async function reportHandlesLocalReminders(handles: boolean, session: Session, until?: string | null): Promise<void> {
+  if (!(await isSameSession(session))) return;
+  await storeOwnership(handles, until);
   // Native apps register a push token; without one the push hook's next /subscribe sends the stored flag.
   const token = await storage.get('push-token').catch(() => null);
   if (!token) return;
   return enqueueDeviceWrite(async () => {
     try {
+      // A logout or login may have happened while this report waited behind other device writes
+      // (such as logout's detach). Don't re-attach the previous session.
+      if (!(await isSameSession(session))) return;
       const deviceId = await getDeviceId();
       const headers = await getPushAuthHeaders();
-      await apiFetch(`${API_BASE_URL}/subscribe`, {
+      if (!(await isSameSession(session))) return;
+      const localRemindersUntil = handles ? await getStoredLocalRemindersUntil() : null;
+      await apiFetch(`\${API_BASE_URL}/subscribe`, {
         method: 'POST',
         headers,
-        body: JSON.stringify({ token, platform: Capacitor.getPlatform(), deviceId, handlesLocalReminders: handles }),
+        body: JSON.stringify({
+          token,
+          platform: Capacitor.getPlatform(),
+          deviceId,
+          handlesLocalReminders: handles,
+          ...(handles && localRemindersUntil ? { localRemindersUntil } : {}),
+        }),
       });
     } catch (err) {
       console.error('Failed to report local reminder status:', err);
@@ -211,17 +268,30 @@ export async function getStoredLocalRemindersFlag(): Promise<boolean | undefined
   return undefined;
 }
 
+/** Coverage end of the last successful local schedule, to include on /subscribe calls. */
+export async function getStoredLocalRemindersUntil(): Promise<string | null> {
+  if (!isLocalReadingRemindersAvailable()) return null;
+  try {
+    const v = await storage.get(UNTIL_KEY);
+    if (v && Number.isFinite(Date.parse(v))) return v;
+  } catch { }
+  return null;
+}
+
 let chain: Promise<void> = Promise.resolve();
 
 async function rebuild(): Promise<void> {
   if (!isLocalReadingRemindersAvailable()) return;
+  const session = await currentSession();
   let handles = false;
+  let until: string | null | undefined;
   // Once the old schedule is cancelled, this device no longer has local reminders to fall back on.
   let previousScheduleCancelled = false;
   try {
     const perm = await LocalNotifications.checkPermissions();
     if (perm.display !== 'granted') {
       // Don't prompt here; the existing push permission flow asks on launch.
+      if (!(await isSameSession(session))) return;
       try {
         await cancelScheduledReminders();
       } catch (err) {
@@ -229,25 +299,36 @@ async function rebuild(): Promise<void> {
         // The old schedule may still be pending, so keep ownership if we had it.
         if ((await getStoredLocalRemindersFlag()) === true) return;
       }
-      await reportHandlesLocalReminders(false);
+      await reportHandlesLocalReminders(false, session);
       return;
     }
     const inputs = await loadInputs();
     const titles = await loadTitles();
-    const notifications = buildNotifications(inputs, titles, new Date());
+    const now = new Date();
+    const notifications = buildNotifications(inputs, titles, now);
+    // The login state changed while loading (e.g. logout). Drop this result; the refresh queued
+    // for the new session rebuilds the schedule.
+    if (!(await isSameSession(session))) return;
     await cancelScheduledReminders();
     previousScheduleCancelled = true;
     if (notifications.length > 0) {
       await LocalNotifications.schedule({ notifications });
     }
+    if (!(await isSameSession(session))) {
+      // Logged out or switched accounts while scheduling: don't leave this session's reminders behind.
+      try { await cancelScheduledReminders(); } catch { }
+      return;
+    }
     handles = true;
+    until = scheduleCoverageEnd(now).toISOString();
   } catch (err) {
     console.error('Failed to schedule local reading reminders:', err);
+    if (!(await isSameSession(session))) return;
     // If we failed before cancelling (e.g. progress request failed), the previous schedule is
     // still pending, so keep ownership and let the server keep skipping this device.
     handles = !previousScheduleCancelled && (await getStoredLocalRemindersFlag()) === true;
   }
-  await reportHandlesLocalReminders(handles);
+  await reportHandlesLocalReminders(handles, session, until);
 }
 
 /**

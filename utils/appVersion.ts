@@ -57,8 +57,12 @@ export const isUpdateRequired = (
 
   if (minVersionText) {
     const current = normalize(currentVersion);
-    if (current && parseParts(current) && parseParts(minVersionText) && compareSemver(current, minVersionText) < 0) {
-      return true;
+    if (current && parseParts(current) && parseParts(minVersionText)) {
+      const cmp = compareSemver(current, minVersionText);
+      if (cmp < 0) return true;
+      // Build numbers can restart with a new marketing version (e.g. 2.2.0 (1) after 2.1.0 (12)),
+      // so only compare builds when the marketing versions are the same.
+      if (cmp > 0) return false;
     }
   }
 

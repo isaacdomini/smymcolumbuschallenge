@@ -341,6 +341,12 @@ router.post('/subscribe', authenticateOptional, async (req: Request, res: Respon
     const deviceId = cleanDeviceId(req.body.deviceId);
     // Only an explicit boolean changes whether this device schedules its own reading reminders.
     const handlesLocalReminders: boolean | null = typeof req.body.handlesLocalReminders === 'boolean' ? req.body.handlesLocalReminders : null;
+    // When the device's local reminder schedule runs out. Ignore anything that isn't a valid date.
+    let localRemindersUntil: Date | null = null;
+    if (typeof req.body.localRemindersUntil === 'string') {
+      const parsed = new Date(req.body.localRemindersUntil);
+      if (Number.isFinite(parsed.getTime())) localRemindersUntil = parsed;
+    }
 
     // Prefer the authenticated user; fall back to body userId for older installed apps.
     const resolvedUserId: string | null = req.user?.id || (typeof userId === 'string' && userId ? userId : null);
@@ -354,7 +360,7 @@ router.post('/subscribe', authenticateOptional, async (req: Request, res: Respon
         return res.status(400).json({ error: 'Invalid subscription' });
       }
       // This is a Web Push subscription
-      await saveSubscription(resolvedUserId, subscription, 'web', deviceId, handlesLocalReminders);
+      await saveSubscription(resolvedUserId, subscription, 'web', deviceId, handlesLocalReminders, localRemindersUntil);
       res.status(201).json({ message: 'Web subscription saved successfully', guest: !resolvedUserId });
 
     } else if (token && platform) {
@@ -362,7 +368,7 @@ router.post('/subscribe', authenticateOptional, async (req: Request, res: Respon
         return res.status(400).json({ error: 'Invalid token or platform' });
       }
       // This is a Native Push subscription
-      await saveSubscription(resolvedUserId, token, platform, deviceId, handlesLocalReminders);
+      await saveSubscription(resolvedUserId, token, platform, deviceId, handlesLocalReminders, localRemindersUntil);
       res.status(201).json({ message: 'Native subscription saved successfully', guest: !resolvedUserId });
 
     } else {

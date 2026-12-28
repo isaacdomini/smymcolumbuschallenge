@@ -8,7 +8,7 @@ import {
   API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
-import { isLocalReadingRemindersAvailable, refreshLocalReadingReminders } from '../../services/localReadingReminders';
+import { getStoredLocalRemindersFlag, refreshLocalReadingReminders, subscribeLocalReminderOwnership } from '../../services/localReadingReminders';
 import FloatingAudioControls from './FloatingAudioControls';
 import NativeAudioControls from './NativeAudioControls';
 import {
@@ -296,7 +296,20 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     </div>
   );
 
-  const localReminderTimes = isLocalReadingRemindersAvailable();
+  // Only label times as device-local while this device actually schedules its own reminders.
+  // If local scheduling failed (or notifications aren't allowed), the server sends them in Eastern Time.
+  const [localReminderTimes, setLocalReminderTimes] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const update = () => {
+      getStoredLocalRemindersFlag()
+        .then(flag => { if (active) setLocalReminderTimes(flag === true); })
+        .catch(() => { });
+    };
+    update();
+    const unsubscribe = subscribeLocalReminderOwnership(update);
+    return () => { active = false; unsubscribe(); };
+  }, [user?.id]);
 
   const hourOptions = (value: number | null, onChange: (v: number | null) => void, label: string) => (
     <select
@@ -330,6 +343,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const [useNativeAudio, setUseNativeAudio] = useState(isNativeBackgroundAudioAvailable);
   const useNativeAudioRef = useRef(useNativeAudio);
   useNativeAudioRef.current = useNativeAudio;
+  // Don't load (and buffer) the episode until the user presses Play, so reading-only visits don't use mobile data.
+  const [nativePlaybackRequested, setNativePlaybackRequested] = useState(false);
   const currentTimeRef = useRef(0);
   currentTimeRef.current = currentTime;
   const durationRef = useRef(0);
@@ -478,9 +493,9 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const nativeTrackUrl = data?.media ? ((lang === 'ml' ? data.media.ml?.audioUrl : data.media.en?.audioUrl) ?? null) : null;
   const nativeArtist = lang === 'ml' ? 'Fr. Daniel Poovannathil · BIY India' : 'Fr. Mike Schmitz · Ascension';
 
-  // Load the current day's episode into the native player.
+  // Load the current day's episode into the native player once playback has been requested.
   useEffect(() => {
-    if (!useNativeAudio || !nativeTrackUrl || mediaDay === null) return;
+    if (!nativePlaybackRequested || !useNativeAudio || !nativeTrackUrl || mediaDay === null) return;
     let cancelled = false;
     loadNativeAudio({
       url: nativeTrackUrl,
@@ -493,7 +508,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       if (!cancelled) setUseNativeAudio(false);
     });
     return () => { cancelled = true; };
-  }, [useNativeAudio, nativeTrackUrl, mediaDay, mediaTitle, nativeArtist]);
+  }, [nativePlaybackRequested, useNativeAudio, nativeTrackUrl, mediaDay, mediaTitle, nativeArtist]);
 
   // Keep the page in sync with the native player, including lock screen / notification controls.
   useEffect(() => {
@@ -540,7 +555,18 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         setPausedFromFloating(true);
         pauseNativeAudio().catch(() => { });
       } else {
-        playNativeAudio().catch(() => {
+        setNativePlaybackRequested(true);
+        // The episode is only loaded on the first Play, so make sure it's loaded before playing.
+        const loaded = nativeTrackUrl && mediaDay !== null
+          ? loadNativeAudio({
+            url: nativeTrackUrl,
+            title: 'Day ' + mediaDay + ' — ' + (mediaTitle || 'Bible in a Year'),
+            artist: nativeArtist,
+            album: 'Selah — Bible in a Year',
+            artworkUrl: window.location.origin + '/icons/icon-512.webp',
+          })
+          : Promise.resolve();
+        loaded.then(() => playNativeAudio()).catch(() => {
           // Native playback couldn't start: release the native player and switch to the HTML5 player.
           releaseNativeAudio().catch(() => { });
           setIsPlaying(false);

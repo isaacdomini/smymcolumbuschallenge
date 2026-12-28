@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { useAuth } from '../../hooks/useAuth';
 import { getMinimumAppVersions, updateMinimumAppVersions, MinimumAppVersions } from '../../services/api';
@@ -39,6 +39,8 @@ const MinimumVersionManager: React.FC = () => {
   const [form, setForm] = useState<Record<Platform, PlatformForm>>(toForm(EMPTY));
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState<Platform | null>(null);
+  // Only one save at a time across both platforms, so responses can't land out of order.
+  const savingRef = useRef(false);
   const [error, setError] = useState<string | null>(null);
 
   const load = async () => {
@@ -66,7 +68,8 @@ const MinimumVersionManager: React.FC = () => {
   };
 
   const save = async (platform: Platform, values: PlatformForm) => {
-    if (!user?.id) return;
+    if (!user?.id || savingRef.current) return;
+    savingRef.current = true;
     setSaving(platform);
     try {
       const payload = platform === 'ios'
@@ -82,6 +85,7 @@ const MinimumVersionManager: React.FC = () => {
     } catch (err: any) {
       toast.error(err.message || 'Failed to save minimum version');
     } finally {
+      savingRef.current = false;
       setSaving(null);
     }
   };
@@ -162,7 +166,7 @@ const MinimumVersionManager: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={saving === platform}
+                disabled={saving !== null}
                 onClick={() => save(platform, { version: '', build: '' })}
                 className="px-3 py-1.5 rounded text-sm font-semibold bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white transition-colors"
               >
@@ -170,7 +174,7 @@ const MinimumVersionManager: React.FC = () => {
               </button>
               <button
                 type="button"
-                disabled={saving === platform}
+                disabled={saving !== null}
                 onClick={() => save(platform, form[platform])}
                 className="ml-auto px-4 py-1.5 rounded text-sm font-semibold bg-yellow-500 hover:bg-yellow-400 disabled:opacity-50 text-gray-900 transition-colors"
               >

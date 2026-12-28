@@ -5,7 +5,7 @@ import { PushNotifications, Token, PushNotificationSchema, ActionPerformed } fro
 import { apiFetch } from '../services/api';
 import { getDeviceId, rememberPushTarget, getPushAuthHeaders, enqueueDeviceWrite, getPushSessionEpoch } from './pushDevice';
 import { storage } from '../utils/storage';
-import { getStoredLocalRemindersFlag, refreshLocalReadingReminders } from '../services/localReadingReminders';
+import { getStoredLocalRemindersFlag, getStoredLocalRemindersUntil, refreshLocalReadingReminders } from '../services/localReadingReminders';
 
 const VITE_API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -46,6 +46,8 @@ async function postSubscription(payload: Record<string, unknown>, userId: string
         }
         // Native builds that schedule local reading reminders tell the server, so it doesn't also push them.
         const handlesLocalReminders = await getStoredLocalRemindersFlag();
+        // Coverage end of the local schedule, so re-registering the token doesn't extend server suppression.
+        const localRemindersUntil = handlesLocalReminders === true ? await getStoredLocalRemindersUntil() : null;
         return apiFetch(`${VITE_API_URL}/subscribe`, {
             method: 'POST',
             headers,
@@ -54,6 +56,7 @@ async function postSubscription(payload: Record<string, unknown>, userId: string
                 deviceId,
                 ...(userId && tokenAtStart ? { userId } : {}),
                 ...(typeof handlesLocalReminders === 'boolean' ? { handlesLocalReminders } : {}),
+                ...(localRemindersUntil ? { localRemindersUntil } : {}),
             })
         });
     });

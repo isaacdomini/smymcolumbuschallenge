@@ -101,7 +101,9 @@ export function loadNativeAudio(track: NativeAudioTrack): Promise<void> {
         return;
       }
       if (loadedUrl !== track.url) {
-        try { await AudioPlayer.pause({ audioId: AUDIO_ID }); } catch { }
+        // Stop rather than pause: on iOS the plugin skips setting up the lock screen controls on the
+        // next play() if the player was paused, e.g. after switching day/language before the first Play.
+        try { await AudioPlayer.stop({ audioId: AUDIO_ID }); } catch { }
         await AudioPlayer.changeAudioSource({ audioId: AUDIO_ID, source: track.url });
         loadedUrl = track.url;
       }

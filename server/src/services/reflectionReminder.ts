@@ -4,10 +4,15 @@ import { sendPushToSubscriptionRows, PushDeliveryResult, PushSubscriptionRow } f
 
 /**
  * Devices on a recent native build schedule their own local reading reminders.
- * Skip them for reading reminders only; if such a device hasn't synced in 28 days,
+ * Skip them for reading reminders only; once the device's local schedule has run out,
  * server push resumes as a safety net. Broadcasts and other reminders ignore this.
  */
-export const NOT_HANDLED_LOCALLY_SQL = `NOT (handles_local_reminders = true AND updated_at > NOW() - INTERVAL '28 days')`;
+// Devices on newer builds report when their local schedule runs out (local_reminders_until).
+// Devices that haven't reported one yet fall back to 28 days since their last sync.
+export const NOT_HANDLED_LOCALLY_SQL = `NOT (handles_local_reminders = true AND (
+    local_reminders_until > NOW()
+    OR (local_reminders_until IS NULL AND updated_at > NOW() - INTERVAL '28 days')
+))`;
 
 export interface PushPayload {
     title: string;
