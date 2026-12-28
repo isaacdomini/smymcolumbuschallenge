@@ -46,8 +46,7 @@ import { App as CapacitorApp, URLOpenListenerEvent } from '@capacitor/app';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { refreshLocalReadingReminders, registerLocalReminderTapHandler } from './services/localReadingReminders';
 import { Badge } from '@capawesome/capacitor-badge';
-import { IonApp, IonContent, IonRefresher, IonRefresherContent } from '@ionic/react';
-import { RefresherEventDetail } from '@ionic/core';
+import { IonApp, IonContent, IonRefresher, IonRefresherContent, type RefresherEventDetail } from '@ionic/react';
 import { version as APP_VERSION } from './package.json';
 import { isUpdateRequired } from './utils/appVersion';
 

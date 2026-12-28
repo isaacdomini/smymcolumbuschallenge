@@ -1,5 +1,5 @@
 import { Pool } from 'pg';
-import { v4 as uuidv4 } from 'uuid';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -51,7 +51,7 @@ async function runTests() {
     console.log('\n--- 1. User Management ---');
 
     // Register Admin
-    const adminEmail = `admin-${uuidv4()}@test.com`;
+    const adminEmail = `admin-${crypto.randomUUID()}@test.com`;
     const adminPass = 'password123';
     console.log(`Registering Admin: ${adminEmail}`);
     let res = await request('POST', '/api/auth/register', undefined, { name: 'Admin User', email: adminEmail, password: adminPass });
@@ -69,7 +69,7 @@ async function runTests() {
     console.log('Admin Logged In');
 
     // Register User A
-    const userEmail = `user-${uuidv4()}@test.com`;
+    const userEmail = `user-${crypto.randomUUID()}@test.com`;
     console.log(`Registering User A: ${userEmail}`);
     res = await request('POST', '/api/auth/register', undefined, { name: 'User A', email: userEmail, password: 'password123' });
     userId = res.data.user.id;
@@ -88,19 +88,19 @@ async function runTests() {
     console.log('\n--- 2. Challenge & Game Creation ---');
 
     // Create Challenge
-    challengeId = `test-challenge-${uuidv4()}`;
+    challengeId = `test-challenge-${crypto.randomUUID()}`;
     await pool.query("INSERT INTO challenges (id, name, start_date, end_date) VALUES ($1, 'Integration Test Challenge', NOW(), NOW() + INTERVAL '1 day')", [challengeId]);
     console.log(`Created Challenge: ${challengeId}`);
 
     // Create Wordle with Multiple Solutions
-    const wordleId = `game-wordle-${uuidv4()}`;
+    const wordleId = `game-wordle-${crypto.randomUUID()}`;
     const wordleData = { solutions: ['APPLE', 'BERRY', 'CHERRY'], wordLength: 5 };
     await pool.query("INSERT INTO games (id, challenge_id, date, type, data) VALUES ($1, $2, NOW(), 'wordle', $3)", [wordleId, challengeId, JSON.stringify(wordleData)]);
     gameIds['wordle'] = wordleId;
     console.log(`Created Wordle Game: ${wordleId}`);
 
     // Create Verse Scramble with Multiple Verses
-    const verseId = `game-verse-${uuidv4()}`;
+    const verseId = `game-verse-${crypto.randomUUID()}`;
     const verseData = { verses: [{ verse: "JESUS WEPT", reference: "John 11:35" }, { verse: "GOD IS LOVE", reference: "1 John 4:8" }] };
     await pool.query("INSERT INTO games (id, challenge_id, date, type, data) VALUES ($1, $2, NOW(), 'verse_scramble', $3)", [verseId, challengeId, JSON.stringify(verseData)]);
     gameIds['verse'] = verseId;
@@ -189,7 +189,7 @@ async function runTests() {
 
     // 4. Random Assignment Verification (User B)
     console.log('\n--- 4. Random Assignment Verification (User B) ---');
-    const userBEmail = `userb-${uuidv4()}@test.com`;
+    const userBEmail = `userb-${crypto.randomUUID()}@test.com`;
     res = await request('POST', '/api/auth/register', undefined, { name: 'User B', email: userBEmail, password: 'password123' });
     const userBId = res.data.user.id;
     await pool.query('UPDATE users SET is_verified = true WHERE id = $1', [userBId]);

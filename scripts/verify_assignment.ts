@@ -1,6 +1,6 @@
 import { pool } from '../server/src/db/pool.ts';
 import { resolveGameData } from '../server/src/routes/api.ts';
-import { v4 as uuidv4 } from 'uuid';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -17,16 +17,16 @@ async function runVerification() {
     console.log('Starting verification...');
 
     // 1. Create a test user
-    const userId = uuidv4();
+    const userId = crypto.randomUUID();
     await pool.query('INSERT INTO users (id, name, email) VALUES ($1, $2, $3)', [userId, 'Test User', `test-${userId}@example.com`]);
     console.log('Created test user:', userId);
 
     // 2. Create a test challenge
-    const challengeId = 'test-challenge-' + uuidv4();
+    const challengeId = 'test-challenge-' + crypto.randomUUID();
     await pool.query("INSERT INTO challenges (id, name, start_date, end_date) VALUES ($1, 'Test Challenge', NOW(), NOW() + INTERVAL '1 day')", [challengeId]);
 
     // 3. Create a Wordle game with multiple solutions
-    const gameId = 'test-wordle-' + uuidv4();
+    const gameId = 'test-wordle-' + crypto.randomUUID();
     const gameData = {
       solutions: ['APPLE', 'BERRY', 'CHERRY'],
       wordLength: 5
@@ -61,7 +61,7 @@ async function runVerification() {
     }
 
     // 6. Create another user
-    const user2Id = uuidv4();
+    const user2Id = crypto.randomUUID();
     await pool.query('INSERT INTO users (id, name, email) VALUES ($1, $2, $3)', [user2Id, 'Test User 2', `test-${user2Id}@example.com`]);
 
     // 7. Fetch for user 2 (should be random, might be different)

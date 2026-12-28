@@ -2,7 +2,6 @@
 import express from 'express';
 import pool from '../db/pool.js';
 import { authenticateToken, authenticateOptional, requireAdmin } from '../middleware/auth.js';
-import { v4 as uuidv4 } from 'uuid';
 import crypto from 'crypto';
 
 const router = express.Router();
@@ -133,7 +132,7 @@ router.post('/', requireAdmin, async (req: any, res) => {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
-    const groupId = uuidv4();
+    const groupId = crypto.randomUUID();
 
     // Create group
     const groupResult = await client.query(
@@ -473,7 +472,7 @@ router.post('/:id/invites', authenticateToken, async (req: any, res) => {
   const { maxUses, expiresInHours } = req.body;
 
   try {
-    const inviteId = uuidv4();
+    const inviteId = crypto.randomUUID();
     const code = generateInviteCode();
     let expiresAt = null;
 
