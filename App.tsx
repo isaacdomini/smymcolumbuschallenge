@@ -907,7 +907,7 @@ const MainContent: React.FC = () => {
     };
 
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center bg-gray-900 z-[9999] fixed inset-0">
+      <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center bg-gray-900 z-9999 fixed inset-0">
         <div className="selah-card bg-gray-800 border border-gray-700 p-8 rounded-2xl shadow-2xl max-w-md w-full mx-auto z-50">
           <img src="/icons/selah-mark.png" alt="Selah" width={88} height={88} className="w-[88px] h-[88px] rounded-3xl mx-auto mb-6 shadow-lg" />
           <h2 className="text-3xl font-bold text-white mb-4">Update Required</h2>
@@ -933,7 +933,7 @@ const MainContent: React.FC = () => {
 
   if (isBlockedApp) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center bg-gray-900 z-[9999] fixed inset-0">
+      <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center bg-gray-900 z-9999 fixed inset-0">
         <div className="bg-red-900 border-4 border-red-500 p-8 rounded-2xl shadow-2xl max-w-md w-full mx-auto z-50">
           <div className="text-7xl mb-6">⚠️</div>
           <h2 className="text-3xl font-bold text-white mb-6 uppercase tracking-wider">App Deprecated</h2>

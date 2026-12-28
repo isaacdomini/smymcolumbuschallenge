@@ -375,7 +375,7 @@ const GroupManager: React.FC = () => {
                           </div>
                           <div className="text-gray-400 text-xs truncate">{member.email}</div>
                         </div>
-                        <div className="flex items-center gap-1 ml-2 flex-shrink-0">
+                        <div className="flex items-center gap-1 ml-2 shrink-0">
                           <button
                             onClick={() => handleToggleRole(member.id, member.role)}
                             className="text-xs px-2 py-1 rounded transition-colors bg-gray-600/50 hover:bg-gray-600 text-gray-300"

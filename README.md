@@ -14,7 +14,7 @@ https://smym-bible-games.columbuschurch.org/
 
 ## Prerequisites
 
-- Node.js (v18+)
+- Node.js (v24+; v26 LTS recommended)
 - Docker & Docker Compose (for production/database)
 - PostgreSQL (if running locally without Docker)
 
@@ -80,7 +80,8 @@ npm run server
 The project is configured with Capacitor for mobile deployment.
 
 ```bash
-# Sync web assets to native projects
+# Sync the native projects. capacitor.config.ts uses webDir "capacitor-shell"
+# and loads the live site through server.url.
 npx cap sync
 
 # Open Android Studio

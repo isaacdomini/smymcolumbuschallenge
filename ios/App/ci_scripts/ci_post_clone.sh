@@ -1,8 +1,8 @@
 #!/bin/bash
 set -euo pipefail
 
-# Xcode Cloud post-clone: install JS deps, build the web assets, and install
-# CocoaPods so the iOS archive has node_modules, dist, and Pods available.
+# Xcode Cloud post-clone: install JS deps and CocoaPods so the iOS archive
+# has node_modules, the Capacitor placeholder web assets, and Pods available.
 
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
 export HOMEBREW_NO_AUTO_UPDATE=1
@@ -21,9 +21,8 @@ export PUPPETEER_SKIP_DOWNLOAD=true
 
 npm ci
 
-# capacitor.config.ts uses webDir "dist", so build the web app before syncing.
-npm run build
-
+# capacitor.config.ts uses webDir "capacitor-shell" and loads the live site
+# through server.url, so the Vite web build is not needed for the native archive.
 npx cap sync ios
 
 # cap sync already runs pod install; run it again explicitly like ios-release.yml.

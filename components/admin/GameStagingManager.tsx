@@ -59,7 +59,7 @@ const GameStagingManager: React.FC<GameStagingManagerProps> = ({ userId }) => {
         try {
             const [fetchedChallenges, fetchedGroups] = await Promise.all([
                 getChallenges(userId),
-                getGroups(userId)
+                getGroups()
             ]);
             setChallenges(fetchedChallenges);
             setGroups(fetchedGroups);
@@ -161,9 +161,9 @@ const GameStagingManager: React.FC<GameStagingManagerProps> = ({ userId }) => {
             case GameType.WORD_SEARCH:
                 gameElement = <WordSearchGame gameData={previewGame.data} onComplete={noop} gameId="preview" />; break;
             case GameType.PROPERTY_MATCHER:
-                gameElement = <PropertyMatcherGame gameData={previewGame.data} onComplete={noop} gameId="preview" />; break;
+                gameElement = <PropertyMatcherGame gameData={previewGame.data} onComplete={noop} gameId="preview" submission={null} isPreview />; break;
             case GameType.BOOK_GUESSER:
-                gameElement = <BookGuesserGame gameData={previewGame.data} onComplete={noop} gameId="preview" />; break;
+                gameElement = <BookGuesserGame gameData={previewGame.data} onComplete={noop} gameId="preview" submission={null} isPreview />; break;
             default:
                 gameElement = <div className="text-white">Preview not available for this type.</div>;
         }
@@ -203,7 +203,7 @@ const GameStagingManager: React.FC<GameStagingManagerProps> = ({ userId }) => {
                             ✕
                         </button>
                     </div>
-                    <div className="overflow-y-auto custom-scrollbar flex-grow bg-gray-900 rounded border border-gray-700">
+                    <div className="overflow-y-auto custom-scrollbar grow bg-gray-900 rounded border border-gray-700">
                         <pre className="p-4 text-green-400 text-sm overflow-x-auto">
                             {JSON.stringify(viewRawGame.data, null, 2)}
                         </pre>
@@ -389,7 +389,7 @@ const GameStagingManager: React.FC<GameStagingManagerProps> = ({ userId }) => {
                                 </span>
                             </div>
                             
-                            <div className="flex-grow mb-6">
+                            <div className="grow mb-6">
                                 <p className="text-gray-300 text-sm italic">
                                     "A new auto-generated game ready for review."
                                 </p>

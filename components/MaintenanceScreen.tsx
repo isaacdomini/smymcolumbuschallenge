@@ -24,7 +24,7 @@ const MaintenanceScreen: React.FC = () => {
     <div className="min-h-screen bg-gray-900 flex flex-col items-center justify-center p-4 text-center">
       <div className="bg-gray-800 p-8 rounded-2xl shadow-2xl max-w-md w-full border border-gray-700 animate-fade-in relative overflow-hidden">
         {/* Background decoration */}
-        <div className="absolute top-0 left-0 w-full h-2 bg-gradient-to-r from-yellow-500 via-red-500 to-yellow-500 animate-pulse"></div>
+        <div className="absolute top-0 left-0 w-full h-2 bg-linear-to-r from-yellow-500 via-red-500 to-yellow-500 animate-pulse"></div>
 
         <div className="mb-6">
           <svg className="w-24 h-24 text-yellow-500 mx-auto mb-4 animate-bounce" fill="none" stroke="currentColor" viewBox="0 0 24 24" xmlns="http://www.w3.org/2000/svg">

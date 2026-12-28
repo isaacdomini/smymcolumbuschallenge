@@ -47,7 +47,7 @@ Screenshots are only uploaded when they exist (`android/fastlane/metadata/androi
 ### Runner
 - GitHub-hosted `ubuntu-latest`
 - Node.js comes from `.tool-versions`, Java is Temurin 21, and Ruby 3.3 installs the gems from `android/Gemfile` / `android/Gemfile.lock`
-- The workflow checks for `platforms;android-35`, `platforms;android-36` (the app's `compileSdkVersion`) and `build-tools;35.0.0`, and installs any that are missing with `sdkmanager`
+- The workflow checks for `platforms;android-36`, `platforms;android-37.0` (the app's `compileSdkVersion` 37) and `build-tools;37.0.0`, and installs any that are missing with `sdkmanager`
 
 ### Manual run options
 | Input | Values | Default |
@@ -107,7 +107,7 @@ bundle exec fastlane android bump_version_code
 
 ### Xcode Cloud
 - Xcode Cloud builds, signs and uploads the iOS app to App Store Connect, so no GitHub macOS runner or iOS signing secrets are needed in GitHub.
-- After cloning, Xcode Cloud runs `ios/App/ci_scripts/ci_post_clone.sh`, which installs Node.js and CocoaPods with Homebrew if they're missing, then runs `npm ci`, `npm run build`, `npx cap sync ios` and `pod install` in `ios/App`.
+- After cloning, Xcode Cloud runs `ios/App/ci_scripts/ci_post_clone.sh`, which installs Node.js and CocoaPods with Homebrew if they're missing, then runs `npm ci`, `npx cap sync ios` and `pod install` in `ios/App`. The native app loads `https://smymgame.tesarsoft.com` through `server.url`, so the Vite web build is not packed into the binary.
 - On the workflow's Archive action, set **Distribution Preparation** to **App Store Connect** so the build is uploaded. With **None**, the build is archived but never reaches App Store Connect.
 - Start conditions (branch or tag changes) are configured on the workflow in App Store Connect -> Xcode Cloud -> Manage Workflows.
 

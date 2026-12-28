@@ -1,4 +1,4 @@
-import nodemailer from 'nodemailer';
+import nodemailer, { type Transporter } from 'nodemailer';
 import dotenv from 'dotenv';
 import pool from '../db/pool.js';
 
@@ -21,7 +21,7 @@ const getEmailVerifyUrl = () =>
 
 const getEmailFrom = () => process.env.EMAIL_FROM?.trim() || DEFAULT_EMAIL_FROM;
 
-let transporter: nodemailer.Transporter | null = null;
+let transporter: Transporter | null = null;
 
 const getTransporter = () => {
   if (!transporter) {
@@ -81,7 +81,7 @@ const sendWithResend = async (apiKey: string, message: MailMessage) => {
   return data?.id as string | undefined;
 };
 
-let sendPulseTransporter: nodemailer.Transporter | null = null;
+let sendPulseTransporter: Transporter | null = null;
 
 const isSendPulseConfigured = () =>
   Boolean(process.env.SENDPULSE_SMTP_USER?.trim() && process.env.SENDPULSE_SMTP_PASS?.trim());

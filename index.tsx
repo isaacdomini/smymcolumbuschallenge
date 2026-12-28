@@ -3,20 +3,6 @@ import ReactDOM from 'react-dom/client';
 import App from './App';
 import './index.css';
 
-/* Core Ionic styles */
-import '@ionic/react/css/core.css';
-
-/* Optional Ionic utilities and structure */
-import '@ionic/react/css/normalize.css';
-import '@ionic/react/css/structure.css';
-import '@ionic/react/css/typography.css';
-import '@ionic/react/css/padding.css';
-
-// --- THIS IS THE CORRECTED PATH ---
-/* Import Ionic dark theme */
-import '@ionic/react/css/palettes/dark.always.css';
-// ----------------------------------
-
 /* Platform-adaptive design tokens (Apple Liquid Glass / Android Material 3 Expressive) */
 import './theme/platform-design.css';
 import { applyPlatformDesign } from './utils/platformDesign';

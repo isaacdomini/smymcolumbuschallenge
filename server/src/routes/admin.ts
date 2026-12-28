@@ -755,9 +755,13 @@ router.get('/feature-flags', async (req: Request, res: Response) => {
 // Update a feature flag
 router.put('/feature-flags/:key', async (req: Request, res: Response) => {
     try {
-        const { key } = req.params;
+        const key = Array.isArray(req.params.key) ? req.params.key[0] : req.params.key;
         const { enabled } = req.body;
         const { updateFeatureFlag } = await import('../utils/featureFlags.js');
+
+        if (!key) {
+            return res.status(400).json({ error: 'Feature flag key is required' });
+        }
 
         if (typeof enabled !== 'boolean') {
             return res.status(400).json({ error: 'Enabled status must be a boolean' });

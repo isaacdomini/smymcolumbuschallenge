@@ -121,7 +121,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
     <Modal onClose={onClose} title={getTitle()}>
       {message ? (
         <div className="text-center animate-fade-in w-full">
-          <div className="text-green-400 mb-6 bg-green-900/30 p-4 rounded-lg border border-green-800 break-words">
+          <div className="text-green-400 mb-6 bg-green-900/30 p-4 rounded-lg border border-green-800 wrap-break-word">
             {message}
           </div>
           <button
@@ -283,7 +283,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
             </div>
 
             {error && (
-              <div className="p-4 bg-red-950/50 border border-red-900/50 rounded-lg text-red-400 text-sm animate-shake break-words">
+              <div className="p-4 bg-red-950/50 border border-red-900/50 rounded-lg text-red-400 text-sm animate-shake wrap-break-word">
                 {error}
               </div>
             )}

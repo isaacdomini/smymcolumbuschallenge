@@ -9,8 +9,7 @@ import {
   verifyAuthenticationResponse,
 } from '@simplewebauthn/server';
 import type {
-  AuthenticatorTransportFuture,
-  CredentialDeviceType,
+  AuthenticatorTransport,
 } from '@simplewebauthn/server';
 
 const router = Router();
@@ -99,7 +98,7 @@ router.post('/register-challenge', authenticateToken, async (req: Request, res: 
     );
     const excludeCredentials = credResult.rows.map((c) => ({
       id: c.id,
-      transports: (c.transports as AuthenticatorTransportFuture[]) ?? undefined,
+      transports: (c.transports as AuthenticatorTransport[]) ?? undefined,
     }));
 
     const options = await generateRegistrationOptions({
@@ -184,7 +183,7 @@ router.post('/register-verify', authenticateToken, async (req: Request, res: Res
       return res.status(400).json({ error: 'Registration verification failed' });
     }
 
-    const { credential, credentialDeviceType } = verification.registrationInfo;
+    const { credential } = verification.registrationInfo;
 
     // Save credential
     await pool.query(
@@ -288,7 +287,7 @@ router.post('/authenticate-verify', async (req: Request, res: Response) => {
       id: credRow.id,
       publicKey: Buffer.from(credRow.public_key, 'base64url'),
       counter: Number(credRow.counter),
-      transports: (credRow.transports as AuthenticatorTransportFuture[]) ?? undefined,
+      transports: (credRow.transports as AuthenticatorTransport[]) ?? undefined,
     };
 
     const verification = await verifyAuthenticationResponse({

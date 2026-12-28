@@ -64,7 +64,7 @@ const DeleteAccount: React.FC<DeleteAccountProps> = ({ onBack }) => {
       </div>
       
       {error && (
-        <div className="mb-4 p-4 bg-red-950/50 border border-red-900/50 rounded-lg text-red-400 text-sm animate-shake break-words">
+        <div className="mb-4 p-4 bg-red-950/50 border border-red-900/50 rounded-lg text-red-400 text-sm animate-shake wrap-break-word">
           {error}
         </div>
       )}

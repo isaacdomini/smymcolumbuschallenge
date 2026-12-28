@@ -32,7 +32,7 @@ async function runBrowserTests() {
     });
     page = await browser.newPage();
     page.on('console', msg => console.log('PAGE LOG:', msg.text()));
-    page.on('pageerror', err => console.log('PAGE ERROR:', err.toString()));
+    page.on('pageerror', err => console.log('PAGE ERROR:', err instanceof Error ? err.toString() : String(err)));
     page.on('requestfailed', request => {
       console.log(`PAGE LOG: Request failed: ${request.url()} - ${request.failure()?.errorText}`);
     });

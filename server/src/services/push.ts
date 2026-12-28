@@ -1,7 +1,8 @@
-import webpush from 'web-push';
+import * as webpush from 'web-push';
 import pool from '../db/pool.js';
 import dotenv from 'dotenv';
-import admin from 'firebase-admin';
+import { cert, getApps, initializeApp, type App } from 'firebase-admin/app';
+import { getMessaging } from 'firebase-admin/messaging';
 import apn from 'apn';
 
 dotenv.config();
@@ -30,17 +31,17 @@ webpush.setVapidDetails(
 export const getVapidPublicKey = () => vapidKeys.publicKey;
 
 // --- Firebase (FCM) Setup ---
-let firebaseApp: admin.app.App | null = null;
+let firebaseApp: App | null = null;
 function initializeFirebase() {
-    if (admin.apps.length > 0) {
-        firebaseApp = admin.apps[0];
+    if (getApps().length > 0) {
+        firebaseApp = getApps()[0];
         return;
     }
     const serviceAccountPath = process.env.FIREBASE_SERVICE_ACCOUNT_PATH;
     if (serviceAccountPath) {
         try {
-            firebaseApp = admin.initializeApp({
-                credential: admin.credential.cert(serviceAccountPath),
+            firebaseApp = initializeApp({
+                credential: cert(serviceAccountPath),
             });
             console.log('Firebase Admin SDK initialized successfully.');
         } catch (e: any) {
@@ -298,7 +299,7 @@ async function sendFirebasePush(tokens: string[], payload: { title: string, body
     };
 
     try {
-        const response = await admin.messaging().sendEachForMulticast(message);
+        const response = await getMessaging(firebaseApp).sendEachForMulticast(message);
         outcome.delivered = response.successCount;
         if (response.failureCount > 0) {
             const tokensToDelete: string[] = [];

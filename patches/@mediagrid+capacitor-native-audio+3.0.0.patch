@@ -1,3 +1,16 @@
+diff --git a/node_modules/@mediagrid/capacitor-native-audio/android/build.gradle b/node_modules/@mediagrid/capacitor-native-audio/android/build.gradle
+index 9e9bdfd..a4a6110 100644
+--- a/node_modules/@mediagrid/capacitor-native-audio/android/build.gradle
++++ b/node_modules/@mediagrid/capacitor-native-audio/android/build.gradle
+@@ -30,7 +30,7 @@ android {
+     buildTypes {
+         release {
+             minifyEnabled false
+-            proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
++            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+         }
+     }
+     lintOptions {
 diff --git a/node_modules/@mediagrid/capacitor-native-audio/android/src/main/java/us/mediagrid/capacitorjs/plugins/nativeaudio/AudioPlayerService.java b/node_modules/@mediagrid/capacitor-native-audio/android/src/main/java/us/mediagrid/capacitorjs/plugins/nativeaudio/AudioPlayerService.java
 index f4dc858..4708c87 100644
 --- a/node_modules/@mediagrid/capacitor-native-audio/android/src/main/java/us/mediagrid/capacitorjs/plugins/nativeaudio/AudioPlayerService.java

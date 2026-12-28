@@ -268,13 +268,11 @@ export const initScheduler = () => {
     cron.schedule('1 0 * * *', async () => {
         await runDailyGameMaintenance();
     }, {
-        scheduled: true,
         timezone: 'America/New_York'
     });
 
     // 2. Daily User Reminders at 7:00 AM and 6:00 PM Eastern Time
     cron.schedule('0 7,18 * * *', runDailyReminderJob, {
-        scheduled: true,
         timezone: 'America/New_York'
     });
 
@@ -288,7 +286,6 @@ export const initScheduler = () => {
             console.error('[ReadingReminder] Error in hourly Bible in a Year reading reminder job:', err);
         }
     }, {
-        scheduled: true,
         timezone: 'America/New_York'
     });
 
@@ -302,7 +299,6 @@ export const initScheduler = () => {
             console.error('[Scheduler] Error in AI message generation:', err);
         }
     }, {
-        scheduled: true,
         timezone: 'America/New_York'
     });
 
@@ -315,7 +311,6 @@ export const initScheduler = () => {
             console.error('[Scheduler] Error in AI game generation:', err);
         }
     }, {
-        scheduled: true,
         timezone: 'America/New_York'
     });
 };
