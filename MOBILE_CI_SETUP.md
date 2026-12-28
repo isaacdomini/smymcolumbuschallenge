@@ -1,12 +1,15 @@
-# Mobile CI setup (Fastlane + GitHub Actions)
+# Mobile CI setup (Fastlane + GitHub Actions + Xcode Cloud)
 
-Android builds run on GitHub-hosted `ubuntu-latest` runners.
-iOS builds run on GitHub-hosted `macos-latest` runners.
+Android builds run on GitHub-hosted `ubuntu-latest` runners
+(`.github/workflows/android-release.yml`).
+iOS builds and uploads to App Store Connect are handled by Xcode Cloud, which runs
+`ios/App/ci_scripts/ci_post_clone.sh` after cloning the repo.
 
-Store publishing only happens from `main`. Both workflows run automatically when a `v*`
-tag is pushed (for example `v2.1.0`), and can also be started manually from the Actions tab
-(**Android release** / **iOS release** -> *Run workflow*).
-Pushes to `main` itself don't publish anything.
+Store publishing only happens from `main`. The Android workflow runs automatically when a
+`v*` tag is pushed (for example `v2.1.0`), and can also be started manually from the
+Actions tab (**Android release** -> *Run workflow*).
+Pushes to `main` itself don't publish anything from GitHub Actions. Xcode Cloud starts iOS
+builds based on the start conditions set on its workflow in App Store Connect.
 
 To release, merge to `main` first, then tag the release commit and push the tag:
 ```bash
@@ -18,19 +21,19 @@ git push origin v2.1.0
 Bump the version in the app before tagging the next release, since the stores reject a
 build whose version was already released.
 
-Before uploading, each workflow checks whether the run may publish and sets `can_publish`:
+Before uploading, the Android workflow checks whether the run may publish and sets `can_publish`:
 - A pushed `v*` tag publishes only if the tagged commit is on `origin/main`. A `v*` tag on a
   commit that isn't on `main` only builds the app.
 - A manual run publishes only when it is run on `main`, or on a `v*` tag that is on `main`.
-- Any other run only builds the app (AAB / IPA) and uploads it as a workflow artifact; it
-  never uploads to Google Play, TestFlight or App Store Connect.
-Runs of each workflow share one concurrency group (`android-release` / `ios-release`), so
-two releases never publish to the same store at the same time, and a running build is
+- Any other run only builds the app (AAB) and uploads it as a workflow artifact; it
+  never uploads to Google Play.
+Runs of the Android workflow share one concurrency group (`android-release`), so
+two releases never publish to Google Play at the same time, and a running build is
 never cancelled by a newer push.
 
 A release uploads the build together with the store listing:
 - Android: the signed AAB goes to the Google Play `internal` track, along with the listing text, icon and feature graphic from `android/fastlane/metadata/android/`.
-- iOS: the signed IPA goes to App Store Connect, along with the metadata from `ios/fastlane/metadata/`. Nothing is submitted for Apple review (`submit_for_review: false`).
+- iOS: Xcode Cloud builds and signs the app and uploads it to App Store Connect / TestFlight. The store listing metadata in `ios/fastlane/metadata/` can be pushed with `bundle exec fastlane ios upload_assets` from a Mac, or edited directly in App Store Connect.
 
 Screenshots are only uploaded when they exist (`android/fastlane/metadata/android/en-US/images/phoneScreenshots/` or `ios/fastlane/screenshots/en-US/`). None are checked in yet, so screenshots are skipped and the listings keep whatever screenshots are already in the stores.
 
@@ -102,32 +105,16 @@ bundle exec fastlane android bump_version_code
 
 ## iOS
 
-### Runner
-- GitHub-hosted `macos-latest`
-- Ruby 3.3 installs the gems from `ios/Gemfile` / `ios/Gemfile.lock`
+### Xcode Cloud
+- Xcode Cloud builds, signs and uploads the iOS app to App Store Connect, so no GitHub macOS runner or iOS signing secrets are needed in GitHub.
+- After cloning, Xcode Cloud runs `ios/App/ci_scripts/ci_post_clone.sh`, which installs Node.js and CocoaPods with Homebrew if they're missing, then runs `npm ci`, `npm run build`, `npx cap sync ios` and `pod install` in `ios/App`.
+- On the workflow's Archive action, set **Distribution Preparation** to **App Store Connect** so the build is uploaded. With **None**, the build is archived but never reaches App Store Connect.
+- Start conditions (branch or tag changes) are configured on the workflow in App Store Connect -> Xcode Cloud -> Manage Workflows.
 
-### Manual run options
-| Input | Values | Default |
-| --- | --- | --- |
-| `destination` | `appstore`, `testflight` | `appstore` |
-| `skip_upload` | build the IPA only | `false` |
-| `skip_assets` | upload the build without App Store metadata and screenshots | `false` |
+### Local Fastlane
+The `ios/fastlane/` lanes still work on a Mac for building locally or pushing the store listing.
 
-Tag pushes have no `destination` input, so they upload to App Store Connect with the store listing and don't submit for review.
-
-### GitHub secrets
-| Secret | Purpose |
-| --- | --- |
-| `APP_STORE_CONNECT_API_KEY_KEY_ID` | API key ID |
-| `APP_STORE_CONNECT_API_KEY_ISSUER_ID` | Issuer ID |
-| `APP_STORE_CONNECT_API_KEY_KEY` | Base64 of the `.p8` file: `base64 -i AuthKey_XXXX.p8` |
-| `IOS_DIST_CERTIFICATE_BASE64` | Base64 of the Apple Distribution certificate exported as `.p12` |
-| `IOS_DIST_CERTIFICATE_PASSWORD` | Password for that `.p12` |
-| `IOS_PROVISIONING_PROFILE_BASE64` | Base64 of the App Store profile for `com.tesarsoft.smym.biblegames` |
-
-Before running Fastlane, the workflow checks the API key, certificate and profile secrets and fails with an error naming any that are missing.
-
-Optional: `IOS_BUILD_NUMBER` (defaults to latest TestFlight build + 1), `IOS_VERSION_NAME`, `APPLE_TEAM_ID` (defaults to `9U7QNFPALD`).
+Optional when running Fastlane locally: `IOS_BUILD_NUMBER` (defaults to latest TestFlight build + 1), `IOS_VERSION_NAME`, `APPLE_TEAM_ID` (defaults to `9U7QNFPALD`), plus the App Store Connect API key and signing variables the lanes read (`APP_STORE_CONNECT_API_KEY_*`, `IOS_DIST_CERTIFICATE_*`, `IOS_PROVISIONING_PROFILE_BASE64`).
 
 ### Store listing files
 ```
