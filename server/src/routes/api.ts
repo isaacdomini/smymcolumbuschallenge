@@ -36,8 +36,11 @@ try {
 }
 
 // --- VERSION CHECK ---
-router.get('/version', (req, res) => {
-  res.json({ version: appVersion });
+router.get('/version', async (req, res) => {
+  const { getMinimumVersions } = await import('../utils/appSettings.js');
+  const minimumVersions = await getMinimumVersions();
+  // minimumVersions values are null until an admin sets them (native apps treat null as "no minimum")
+  res.json({ version: appVersion, minimumVersions });
 });
 
 // Helper to get 'YYYY-MM-DD' in Eastern Time

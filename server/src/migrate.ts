@@ -354,7 +354,18 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
     generated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE INDEX IF NOT EXISTS idx_staging_games_type ON staging_games(type)`,
-  `CREATE INDEX IF NOT EXISTS idx_staging_games_status ON staging_games(status)`
+  `CREATE INDEX IF NOT EXISTS idx_staging_games_status ON staging_games(status)`,
+
+  // App settings (key/value). Used for the per-platform minimum app versions.
+  // Values stay NULL until an admin sets them, so no app is forced to update by default.
+  `CREATE TABLE IF NOT EXISTS app_settings (
+    key VARCHAR(255) PRIMARY KEY,
+    value TEXT,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+  )`,
+  `INSERT INTO app_settings (key, value)
+   VALUES ('min_ios_version', NULL), ('min_ios_build', NULL), ('min_android_version', NULL), ('min_android_build', NULL)
+   ON CONFLICT (key) DO NOTHING`
 ];
 
 async function runMigrations() {

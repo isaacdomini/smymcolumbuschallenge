@@ -49,6 +49,7 @@ import { Badge } from '@capawesome/capacitor-badge';
 import { IonApp, IonContent, IonRefresher, IonRefresherContent } from '@ionic/react';
 import { RefresherEventDetail } from '@ionic/core';
 import { version as APP_VERSION } from './package.json';
+import { isUpdateRequired } from './utils/appVersion';
 
 // A simple loading component for Suspense
 const LoadingFallback: React.FC = () => (
@@ -221,6 +222,14 @@ const JoinByInvite: React.FC<{ code: string; user: User | null; navigate: (path:
   );
 };
 
+interface UpdateGateInfo {
+  platform: 'ios' | 'android';
+  currentVersion: string;
+  currentBuild: string;
+  requiredVersion: string | null;
+  requiredBuild: number | null;
+}
+
 const App: React.FC = () => {
   return (
     <AuthProvider>
@@ -258,6 +267,7 @@ const MainContent: React.FC = () => {
   const [globalMessage, setGlobalMessage] = useState<string | null>(null);
   const [isMaintenance, setIsMaintenance] = useState(false);
   const [isBlockedApp, setIsBlockedApp] = useState(false);
+  const [updateGate, setUpdateGate] = useState<UpdateGateInfo | null>(null);
   const [deprecationEmailStatus, setDeprecationEmailStatus] = useState<{ sent: boolean, timestamp: string } | null>(null);
   const [deprecationEmailSending, setDeprecationEmailSending] = useState(false);
 
@@ -438,6 +448,47 @@ const MainContent: React.FC = () => {
     // Check on resume
     if (Capacitor.isNativePlatform()) {
       CapacitorApp.addListener('resume', checkVersion);
+    }
+
+    // Force update: native apps older than the admin-set minimum for their platform
+    // get a blocking "Update Required" screen. Web browsers are never checked.
+    const checkMinimumVersion = async () => {
+      if (!Capacitor.isNativePlatform()) return;
+      const platform = Capacitor.getPlatform();
+      if (platform !== 'ios' && platform !== 'android') return;
+
+      try {
+        const response = await fetch('/api/version', { cache: 'no-store' });
+        if (!response.ok) return;
+        const data = await response.json();
+        const minimum = data?.minimumVersions?.[platform];
+        if (!minimum) {
+          setUpdateGate(null);
+          return;
+        }
+
+        const info = await CapacitorApp.getInfo();
+        if (isUpdateRequired(info.version, info.build, minimum.version, minimum.build)) {
+          setUpdateGate({
+            platform,
+            currentVersion: info.version,
+            currentBuild: info.build,
+            requiredVersion: minimum.version ?? null,
+            requiredBuild: minimum.build ?? null,
+          });
+        } else {
+          setUpdateGate(null);
+        }
+      } catch (e) {
+        // Fail open: if the check fails, let the user keep using the app.
+        console.error('Failed to check minimum app version', e);
+      }
+    };
+
+    checkMinimumVersion();
+
+    if (Capacitor.isNativePlatform()) {
+      CapacitorApp.addListener('resume', checkMinimumVersion);
     }
 
   }, []);
@@ -834,6 +885,43 @@ const MainContent: React.FC = () => {
           </div>
         )}
         {user && <ScoringCriteria isTestUser={isTestUser} />}
+      </div>
+    );
+  }
+
+  if (updateGate) {
+    const storeUrl = updateGate.platform === 'ios'
+      ? 'https://apps.apple.com/us/app/selah-daily-bible-challenges/id6755280478'
+      : 'https://play.google.com/store/apps/details?id=com.tesarsoft.smym.christiangames';
+    const storeName = updateGate.platform === 'ios' ? 'App Store' : 'Google Play Store';
+    const formatVersion = (version: string | null, build: string | number | null) => {
+      if (version && build !== null && build !== undefined && build !== '') return version + ' (' + build + ')';
+      if (version) return version;
+      if (build !== null && build !== undefined && build !== '') return 'build ' + build;
+      return '';
+    };
+
+    return (
+      <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center bg-gray-900 z-[9999] fixed inset-0">
+        <div className="selah-card bg-gray-800 border border-gray-700 p-8 rounded-2xl shadow-2xl max-w-md w-full mx-auto z-50">
+          <img src="/icons/selah-mark.png" alt="Selah" width={88} height={88} className="w-[88px] h-[88px] rounded-3xl mx-auto mb-6 shadow-lg" />
+          <h2 className="text-3xl font-bold text-white mb-4">Update Required</h2>
+          <p className="text-gray-200 text-lg mb-6">
+            A newer version of <span className="text-yellow-400 font-semibold">Selah</span> is available. Please update from the {storeName} to keep going.
+          </p>
+          <div className="bg-gray-900/60 border border-gray-700 rounded-xl p-4 mb-6 text-sm text-gray-300 space-y-1">
+            <p>Your version: <span className="text-white font-semibold">{formatVersion(updateGate.currentVersion, updateGate.currentBuild)}</span></p>
+            <p>Required version: <span className="text-yellow-400 font-semibold">{formatVersion(updateGate.requiredVersion, updateGate.requiredBuild)}</span></p>
+          </div>
+          <button
+            onClick={() => {
+              window.open(storeUrl, '_system');
+            }}
+            className="selah-btn-primary w-full bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-4 px-8 rounded-xl text-xl shadow-lg transition-transform transform hover:scale-105"
+          >
+            Update on the {storeName}
+          </button>
+        </div>
       </div>
     );
   }

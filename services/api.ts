@@ -1592,6 +1592,42 @@ export const getServerVersion = async (): Promise<{ version: string }> => {
     }
 };
 
+// Minimum app versions (force update)
+export interface MinimumAppVersions {
+    min_ios_version: string | null;
+    min_ios_build: number | null;
+    min_android_version: string | null;
+    min_android_build: number | null;
+}
+
+export const getMinimumAppVersions = async (userId: string): Promise<MinimumAppVersions> => {
+    const response = await apiFetch(`${API_BASE_URL}/admin/app-version-settings`, {
+        headers: await getAuthHeaders(userId)
+    });
+    if (!response.ok) throw new Error('Failed to fetch minimum app versions');
+    return response.json();
+};
+
+export const updateMinimumAppVersions = async (
+    userId: string,
+    settings: Partial<Record<keyof MinimumAppVersions, string | null>>
+): Promise<MinimumAppVersions> => {
+    const headers = await getAuthHeaders(userId);
+    const response = await apiFetch(`${API_BASE_URL}/admin/app-version-settings`, {
+        method: 'PUT',
+        headers: {
+            ...headers as Record<string, string>,
+            'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(settings)
+    });
+    if (!response.ok) {
+        const data = await response.json().catch(() => ({}));
+        throw new Error(data.error || 'Failed to update minimum app versions');
+    }
+    return response.json();
+};
+
 export const sendAppDeprecationEmailRequest = async (userId: string): Promise<{ status: string, timestamp: string }> => {
     if (USE_MOCK_DATA || await isTestUser()) {
         await simulateDelay(300);
