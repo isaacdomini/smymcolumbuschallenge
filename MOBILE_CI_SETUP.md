@@ -3,16 +3,32 @@
 Android builds run on GitHub-hosted `ubuntu-latest` runners.
 iOS builds run on GitHub-hosted `macos-latest` runners.
 
-Store publishing only happens from `main`. Both workflows run automatically on every push
-to `main`, and can also be started manually from the Actions tab
+Store publishing only happens from `main`. Both workflows run automatically when a `v*`
+tag is pushed (for example `v2.1.0`), and can also be started manually from the Actions tab
 (**Android release** / **iOS release** -> *Run workflow*).
-A manual run on any other branch only builds the app (AAB / IPA) and uploads it as a
-workflow artifact; it never uploads to Google Play, TestFlight or App Store Connect.
+Pushes to `main` itself don't publish anything.
+
+To release, merge to `main` first, then tag the release commit and push the tag:
+```bash
+git checkout main
+git pull
+git tag v2.1.0
+git push origin v2.1.0
+```
+Bump the version in the app before tagging the next release, since the stores reject a
+build whose version was already released.
+
+Before uploading, each workflow checks whether the run may publish and sets `can_publish`:
+- A pushed `v*` tag publishes only if the tagged commit is on `origin/main`. A `v*` tag on a
+  commit that isn't on `main` only builds the app.
+- A manual run publishes only when it is run on `main`, or on a `v*` tag that is on `main`.
+- Any other run only builds the app (AAB / IPA) and uploads it as a workflow artifact; it
+  never uploads to Google Play, TestFlight or App Store Connect.
 Runs of each workflow share one concurrency group (`android-release` / `ios-release`), so
 two releases never publish to the same store at the same time, and a running build is
 never cancelled by a newer push.
 
-A push to `main` uploads the build together with the store listing:
+A release uploads the build together with the store listing:
 - Android: the signed AAB goes to the Google Play `internal` track, along with the listing text, icon and feature graphic from `android/fastlane/metadata/android/`.
 - iOS: the signed IPA goes to App Store Connect, along with the metadata from `ios/fastlane/metadata/`. Nothing is submitted for Apple review (`submit_for_review: false`).
 
@@ -97,7 +113,7 @@ bundle exec fastlane android bump_version_code
 | `skip_upload` | build the IPA only | `false` |
 | `skip_assets` | upload the build without App Store metadata and screenshots | `false` |
 
-Pushes to `main` have no `destination` input, so they upload to App Store Connect with the store listing and don't submit for review.
+Tag pushes have no `destination` input, so they upload to App Store Connect with the store listing and don't submit for review.
 
 ### GitHub secrets
 | Secret | Purpose |
