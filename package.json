@@ -18,6 +18,7 @@
     "seed": "node server/dist/seed.js",
     "test:push": "node server/dist/test-push.js",
     "resend-verification": "node server/dist/scripts/resend-verification.js",
+    "send-reminders": "node server/dist/scripts/send-reminders.js",
     "generate-vapid": "node -e \"console.log(require('web-push').generateVAPIDKeys())\"",
     "recalculate-scores": "npx tsx server/src/scripts/recalculate_scores.ts"
   },

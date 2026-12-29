@@ -40,7 +40,7 @@ const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onBack, onNavigateToDelet
           </li>
           <li>
             <strong>Push Notification Tokens:</strong> If you opt-in, we store a unique token 
-            for your device to send you notifications.
+            for your device to send you daily game reminders.
           </li>
           <li>
             <strong>Usage Logs:</strong> We may log non-identifiable information such as 
@@ -54,7 +54,7 @@ const PrivacyPolicy: React.FC<PrivacyPolicyProps> = ({ onBack, onNavigateToDelet
           <li>To provide and maintain the App's services, such as saving your game progress.</li>
           <li>To authenticate your account.</li>
           <li>To display your name and total score on the public leaderboard.</li>
-          <li>To send you verification emails, password reset links, and (if you opt-in) push notifications.</li>
+          <li>To send you verification emails, password reset links, and (if you opt-in) daily push notifications.</li>
           <li>To analyze and improve the App's performance and features.</li>
         </ul>
 
