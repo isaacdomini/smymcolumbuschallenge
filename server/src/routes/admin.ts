@@ -4,7 +4,7 @@ import { requireAdmin } from '../middleware/auth.js';
 import { generateDailyMessage, generateGameSuggestion } from '../services/ollama.js';
 import { sendBatchPushNotification, sendPushToAudienceWithResult, PushAudience } from '../services/push.js';
 import { runDailyReflectionReminderJob } from '../services/reflectionReminder.js';
-import { runDailyReminderJob, runDailyMessageGeneration } from '../scheduler.js';
+import { runDailyMessageGeneration } from '../scheduler.js';
 
 const router = Router();
 
@@ -861,18 +861,6 @@ router.post('/notifications/send', async (req: Request, res: Response) => {
 });
 
 // --- SCHEDULER ---
-
-// Manually trigger the daily reminder job (for testing / catch-up runs)
-router.post('/scheduler/run-reminders', async (req: Request, res: Response) => {
-    try {
-        console.log('Manual reminder trigger invoked by admin.');
-        const result = await runDailyReminderJob();
-        res.json({ message: 'Reminder job completed', result });
-    } catch (error) {
-        console.error('Error running manual reminder job:', error);
-        res.status(500).json({ error: 'Internal server error' });
-    }
-});
 
 // Manually trigger the daily Bible in a Year reading reminder (all subscribed devices, including guests)
 router.post('/scheduler/run-reflection-reminders', async (req: Request, res: Response) => {

@@ -32,7 +32,6 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [emailNotifications, setEmailNotifications] = useState(true);
   const [pushNotifications, setPushNotifications] = useState(false);
 
   // After password login, show passkey setup prompt if they have no passkey yet
@@ -76,7 +75,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
         }
 
       } else if (currentView === 'signup') {
-        const response = await signup(name, email, password, emailNotifications);
+        const response = await signup(name, email, password, false);
         if (pushNotifications && isSupported && notificationPermission === 'default') {
           setMessage(response.message + ' You can enable browser notifications after you log in.');
         } else {
@@ -252,20 +251,6 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
             )}
 
             <div className="space-y-2">
-              {currentView === 'signup' && (
-                <div className="flex items-center space-x-2">
-                  <input
-                    type="checkbox"
-                    id="emailNotifications"
-                    checked={emailNotifications}
-                    onChange={(e) => setEmailNotifications(e.target.checked)}
-                    className="w-4 h-4 text-yellow-500 bg-gray-900 border-gray-700 rounded focus:ring-yellow-500 focus:ring-2"
-                  />
-                  <label htmlFor="emailNotifications" className="text-sm text-gray-300">
-                    Receive daily reminder emails
-                  </label>
-                </div>
-              )}
               {currentView === 'login' && isSupported && notificationPermission === 'default' && (
                 <div className="flex items-center space-x-2">
                   <input

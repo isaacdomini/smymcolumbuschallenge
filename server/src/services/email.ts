@@ -200,36 +200,6 @@ export const sendVerificationEmail = async (email: string, token: string, host?:
   }
 };
 
-export const sendDailyReminder = async (email: string, name: string, gameType: string) => {
-  const baseUrl = getAppUrl();
-  const gameUrl = `${baseUrl}`; // Just direct them to the home page to play today's game
-
-  try {
-    await sendMail({
-      to: email,
-      subject: `Daily Challenge Reminder: Time for ${gameType}!`,
-      html: `
-                <div style="font-family: sans-serif; color: #333;">
-                    <h2>Hi ${name},</h2>
-                    <p>Don't forget to play today's <strong>${gameType}</strong>!</p>
-                    <p>Keep your streak alive and climb the leaderboard.</p>
-                    <p>
-                        <a href="${gameUrl}" style="background-color: #2563EB; color: white; padding: 10px 20px; text-decoration: none; border-radius: 5px; font-weight: bold; display: inline-block;">
-                            Play Now
-                        </a>
-                    </p>
-                    <p style="font-size: 12px; color: #666;">Good luck!<br/>Selah Team</p>
-                </div>
-            `,
-    });
-    console.log(`Reminder email sent to ${email} for ${gameType}`);
-    await logNotification(null, 'email_reminder', email, { subject: `Daily Challenge Reminder: Time for ${gameType}!`, gameType }, 'sent');
-  } catch (error: any) {
-    console.error(`Failed to send reminder email to ${email}:`, error);
-    await logNotification(null, 'email_reminder', email, { subject: `Daily Challenge Reminder: Time for ${gameType}!`, gameType }, 'failed', error.message);
-  }
-};
-
 // ADDED: Password reset email
 export const sendPasswordResetEmail = async (email: string, token: string, host?: string) => {
   const baseUrl = getAppUrl(host);

@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../hooks/useAuth';
-import { sendAdminNotification, triggerDailyReminders, triggerReflectionReminders } from '../../services/api';
+import { sendAdminNotification, triggerReflectionReminders } from '../../services/api';
 import { getGroups } from '../../services/groups';
 import { Group } from '../../types';
 
@@ -19,10 +19,6 @@ const NotificationManager: React.FC = () => {
     const [groups, setGroups] = useState<Group[]>([]);
     const [isSending, setIsSending] = useState(false);
     const [sendStatus, setSendStatus] = useState<StatusMsg>(null);
-
-    // --- Scheduler State ---
-    const [isTriggering, setIsTriggering] = useState(false);
-    const [schedulerStatus, setSchedulerStatus] = useState<StatusMsg>(null);
 
     // --- Reflection Reminder State ---
     const [isTriggeringReflection, setIsTriggeringReflection] = useState(false);
@@ -91,30 +87,6 @@ const NotificationManager: React.FC = () => {
             setSendStatus({ text: err.message || 'Failed to send notification.', type: 'error' });
         } finally {
             setIsSending(false);
-        }
-    };
-
-    const handleTriggerReminders = async () => {
-        if (!user?.id) return;
-        setIsTriggering(true);
-        setSchedulerStatus(null);
-        try {
-            const result = await triggerDailyReminders(user.id);
-            if (result.result?.skipped) {
-                setSchedulerStatus({
-                    text: `Skipped: ${result.result.reason}`,
-                    type: 'info',
-                });
-            } else {
-                setSchedulerStatus({
-                    text: `✓ Reminders sent to ${result.result?.usersNotified ?? '?'} users for ${result.result?.date}.`,
-                    type: 'success',
-                });
-            }
-        } catch (err: any) {
-            setSchedulerStatus({ text: err.message || 'Failed to trigger reminders.', type: 'error' });
-        } finally {
-            setIsTriggering(false);
         }
     };
 
@@ -234,7 +206,7 @@ const NotificationManager: React.FC = () => {
                             onChange={e => setTitle(e.target.value)}
                             required
                             maxLength={100}
-                            placeholder="e.g. Daily Challenge Reminder"
+                            placeholder="e.g. New announcement"
                             className="w-full bg-gray-700 text-white rounded-lg px-4 py-3 text-sm border border-gray-600 focus:outline-none focus:border-yellow-500 focus:ring-1 focus:ring-yellow-500 transition-colors"
                         />
                     </div>
@@ -320,46 +292,6 @@ const NotificationManager: React.FC = () => {
                         )}
                     </button>
                 </form>
-            </div>
-
-            {/* ── Scheduled Reminders ──────────────────────────────────── */}
-            <div className="bg-gray-800 rounded-xl border border-gray-700 overflow-hidden">
-                <div className="px-6 py-4 border-b border-gray-700 flex items-center gap-3">
-                    <span className="text-2xl">⏰</span>
-                    <div>
-                        <h2 className="text-lg font-bold text-white">Daily Reminder Job</h2>
-                        <p className="text-sm text-gray-400">
-                            Normally runs automatically at <strong className="text-gray-300">7:00 AM</strong> and <strong className="text-gray-300">6:00 PM</strong> ET.
-                            Sends reminders only to users who haven't completed today's game.
-                        </p>
-                    </div>
-                </div>
-
-                <div className="px-6 py-5 space-y-4">
-                    {schedulerStatus && (
-                        <div className={`px-4 py-3 rounded-lg text-sm font-medium ${
-                            schedulerStatus.type === 'success' ? 'bg-green-900/50 border border-green-700 text-green-300' :
-                            schedulerStatus.type === 'error'   ? 'bg-red-900/50 border border-red-700 text-red-300' :
-                                                                  'bg-blue-900/50 border border-blue-700 text-blue-300'
-                        }`}>
-                            {schedulerStatus.text}
-                        </div>
-                    )}
-                    <button
-                        type="button"
-                        onClick={handleTriggerReminders}
-                        disabled={isTriggering}
-                        className="w-full bg-gray-700 hover:bg-gray-600 disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold py-3 px-6 rounded-lg border border-gray-600 transition-colors flex items-center justify-center gap-2"
-                    >
-                        {isTriggering ? (
-                            <>
-                                <span className="animate-spin">⏳</span> Running job...
-                            </>
-                        ) : (
-                            '▶ Trigger Now'
-                        )}
-                    </button>
-                </div>
             </div>
 
             {/* ── Bible in a Year Reading Reminder ────────────────────────────── */}
