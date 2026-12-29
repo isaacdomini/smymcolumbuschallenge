@@ -1682,21 +1682,3 @@ export const triggerReflectionReminders = async (
     }
     return await response.json();
 };
-
-export const triggerDailyReminders = async (
-    userId: string
-): Promise<{ message: string; result: any }> => {
-    if (USE_MOCK_DATA || await isTestUser()) {
-        await simulateDelay(500);
-        return { message: 'Mock reminders triggered', result: { skipped: false, usersNotified: 0 } };
-    }
-    const response = await apiFetch(`${API_BASE_URL}/admin/scheduler/run-reminders`, {
-        method: 'POST',
-        headers: await getAuthHeaders(userId),
-    });
-    if (!response.ok) {
-        const err = await response.json();
-        throw new Error(err.error || 'Failed to trigger reminders');
-    }
-    return await response.json();
-};

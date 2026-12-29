@@ -87,7 +87,7 @@ const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate })
                             <>
                                 {isSupported && !isSubscribed && notificationPermission !== 'denied' && !Capacitor.isNativePlatform() && (
                                     <div className="relative">
-                                        <Tooltip text="Enable daily reminders">
+                                        <Tooltip text="Enable notifications">
                                             <button
                                                 onClick={handleSubscribeClicked}
                                                 className="p-2 text-gray-400 hover:text-yellow-400 transition-colors relative"
@@ -111,7 +111,7 @@ const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate })
                                                 {/* Arrow pointing up to bell */}
                                                 <div className="absolute top-0 right-3 -mt-2 border-4 border-transparent border-b-blue-600"></div>
                                                 <p className="text-sm font-medium mb-2">
-                                                    Never miss a daily challenge! Click the bell to enable reminders on this device.
+                                                    Never miss the daily Bible in a Year reading! Click the bell to enable notifications on this device.
                                                 </p>
                                                 <button
                                                     onClick={handleDismissPopup}
