@@ -5,8 +5,9 @@ interface BottomNavProps {
   navigate: (path: string) => void;
 }
 
-const MORE_PREFIXES = ['/more', '/saved-verses', '/profile', '/support', '/privacy', '/admin', '/groups', '/request-deletion'];
+const MORE_PREFIXES = ['/more', '/profile', '/support', '/privacy', '/admin', '/groups', '/request-deletion'];
 const CHALLENGES_PREFIXES = ['/challenges', '/game', '/history', '/message-viewer'];
+const SAVED_PREFIXES = ['/saved-verses'];
 
 function isPathMatch(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -52,6 +53,23 @@ const ChallengesIcon: React.FC<{ active: boolean }> = ({ active }) => (
   </svg>
 );
 
+const SavedIcon: React.FC<{ active: boolean }> = ({ active }) => (
+  <svg
+    xmlns="http://www.w3.org/2000/svg"
+    width="22"
+    height="22"
+    viewBox="0 0 24 24"
+    fill="none"
+    stroke="currentColor"
+    strokeWidth={active ? 2.2 : 1.9}
+    strokeLinecap="round"
+    strokeLinejoin="round"
+    aria-hidden="true"
+  >
+    <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+  </svg>
+);
+
 const MoreIcon: React.FC<{ active: boolean }> = ({ active }) => (
   <svg
     xmlns="http://www.w3.org/2000/svg"
@@ -75,7 +93,8 @@ const BottomNav: React.FC<BottomNavProps> = ({ locationPath, navigate }) => {
   const pathname = locationPath.split(/[?#]/)[0] || '/';
   const isMore = MORE_PREFIXES.some((prefix) => isPathMatch(pathname, prefix));
   const isChallenges = CHALLENGES_PREFIXES.some((prefix) => isPathMatch(pathname, prefix));
-  const isReadings = !isMore && !isChallenges;
+  const isSaved = SAVED_PREFIXES.some((prefix) => isPathMatch(pathname, prefix));
+  const isReadings = !isMore && !isChallenges && !isSaved;
 
   const tabs = [
     {
@@ -93,6 +112,13 @@ const BottomNav: React.FC<BottomNavProps> = ({ locationPath, navigate }) => {
       icon: <ChallengesIcon active={isChallenges} />,
     },
     {
+      id: 'saved',
+      label: 'Saved',
+      path: '/saved-verses',
+      active: isSaved,
+      icon: <SavedIcon active={isSaved} />,
+    },
+    {
       id: 'more',
       label: 'More',
       path: '/more',
@@ -106,21 +132,21 @@ const BottomNav: React.FC<BottomNavProps> = ({ locationPath, navigate }) => {
       aria-label="Primary navigation"
       className="selah-bottom-nav fixed bottom-0 left-0 right-0 z-30 border-t border-gray-700 bg-gray-800/95 backdrop-blur"
     >
-      <div className="selah-bottom-nav-inner mx-auto flex max-w-2xl items-stretch justify-around px-2">
+      <div className="selah-bottom-nav-inner mx-auto flex max-w-2xl items-stretch justify-around px-1 sm:px-2">
         {tabs.map((tab) => (
           <button
             key={tab.id}
             type="button"
             onClick={() => navigate(tab.path)}
             aria-current={tab.active ? 'page' : undefined}
-            className={`selah-bottom-nav-item flex flex-1 flex-col items-center justify-center gap-1 py-2 text-[11px] font-semibold leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 focus-visible:ring-inset ${
+            className={`selah-bottom-nav-item flex min-w-0 flex-1 flex-col items-center justify-center gap-1 px-0.5 py-2 text-[11px] font-semibold leading-none transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-yellow-400 focus-visible:ring-inset ${
               tab.active ? 'is-active text-yellow-400' : 'text-gray-400 hover:text-gray-200'
             }`}
           >
             <span className="selah-bottom-nav-icon flex items-center justify-center">
               {tab.icon}
             </span>
-            <span className="selah-bottom-nav-label">{tab.label}</span>
+            <span className="selah-bottom-nav-label whitespace-nowrap">{tab.label}</span>
           </button>
         ))}
       </div>
