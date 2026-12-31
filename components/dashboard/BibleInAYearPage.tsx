@@ -8,6 +8,7 @@ import {
   API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayInPlanZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
+import ReadingCalendar from './ReadingCalendar';
 import FloatingAudioControls from './FloatingAudioControls';
 
 interface BibleInAYearPageProps {
@@ -693,9 +694,9 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       {/* Day selector: available to everyone */}
       <section className="bg-gray-800 rounded-lg border border-gray-700 p-4 sm:p-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
-          <h2 className="text-lg font-bold text-white">{user ? 'Your reading progress' : 'Browse days'}</h2>
-          <button type="button" onClick={() => setShowGrid(g => !g)} className="text-sm text-yellow-400 hover:underline">
-            {showGrid ? 'Hide day list' : 'Show all days'}
+          <h2 className="text-lg font-bold text-white">{user ? 'Your reading progress' : 'Browse calendar'}</h2>
+          <button type="button" aria-expanded={showGrid} onClick={() => setShowGrid(g => !g)} className="text-sm text-yellow-400 hover:underline">
+            {showGrid ? 'Hide calendar' : 'Show calendar'}
           </button>
         </div>
 
@@ -711,57 +712,31 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           </div>
         )}
 
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <label htmlFor="biy-day-select" className="text-sm text-gray-300">Go to day</label>
-          <select
-            id="biy-day-select"
-            value={data?.day ?? 1}
-            onChange={e => goToDay(Number(e.target.value))}
-            className="bg-gray-900 border border-gray-600 rounded-md px-3 py-2 text-gray-100"
-          >
-            {Array.from({ length: totalDays }, (_, i) => i + 1).map(d => (
-              <option key={d} value={d}>Day {d}{user && completedSet.has(d) ? ' ✓' : ''}{data && d === data.today_day ? ' (today)' : ''}</option>
-            ))}
-          </select>
-        </div>
-
-        {showGrid && (
-          <>
-            <div className="mt-4 grid grid-cols-7 sm:grid-cols-10 gap-1.5">
-              {Array.from({ length: totalDays }, (_, i) => i + 1).map(d => {
-                const done = user && completedSet.has(d);
-                const isViewing = data?.day === d;
-                const isToday = data?.today_day === d;
-                return (
-                  <button
-                    key={d}
-                    type="button"
-                    onClick={() => goToDay(d)}
-                    title={`Day ${d}${done ? ' (completed)' : ''}`}
-                    className={`h-9 rounded text-xs font-semibold border transition-colors ${
-                      done ? 'bg-green-600/80 border-green-500 text-white' : 'bg-gray-900 border-gray-700 text-gray-300 hover:border-yellow-500'
-                    } ${isViewing ? 'ring-2 ring-yellow-400' : ''} ${isToday && !isViewing ? 'border-yellow-500/70' : ''}`}
-                  >
-                    {d}
-                  </button>
-                );
-              })}
-            </div>
-            {user && data && (
-              <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-gray-300">
-                <span>Tap a day to view it.</span>
-                <button
-                  type="button"
-                  onClick={() => toggleDay(data.day)}
-                  disabled={savingDay === data.day}
-                  className="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded-md"
-                >
-                  {currentDayDone ? `Unmark Day ${data.day}` : `Mark Day ${data.day} as done`}
-                </button>
-              </div>
-            )}
-          </>
+        <ReadingCalendar
+          data={data}
+          lang={lang}
+          today={todayInPlanZone()}
+          visible={showGrid}
+          onShow={() => setShowGrid(true)}
+          completedDays={completedSet}
+          showProgress={!!user}
+          onSelect={goToDay}
+        >
+        {user && data && (
+          <div className="mt-3 flex flex-wrap items-center gap-3 text-sm text-gray-300">
+            <span>Tap a date to view it.</span>
+            <button
+              type="button"
+              onClick={() => toggleDay(data.day)}
+              disabled={savingDay === data.day}
+              className="bg-gray-700 hover:bg-gray-600 text-white px-3 py-1.5 rounded-md"
+            >
+              {currentDayDone ? `Unmark Day ${data.day}` : `Mark Day ${data.day} as done`}
+            </button>
+          </div>
         )}
+        </ReadingCalendar>
+
       </section>
 
       {/* Notification settings for logged-in users */}
