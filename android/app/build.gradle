@@ -14,8 +14,8 @@ android {
         applicationId "com.tesarsoft.smym.christiangames"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode overrideVersionCode ? overrideVersionCode.toInteger() : 12
-        versionName overrideVersionName ? overrideVersionName.toString() : "2.1.0"
+        versionCode overrideVersionCode ? overrideVersionCode.toInteger() : 13
+        versionName overrideVersionName ? overrideVersionName.toString() : "2.1.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
