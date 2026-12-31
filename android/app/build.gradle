@@ -20,6 +20,7 @@ android {
     defaultConfig {
         applicationId "com.tesarsoft.smym.christiangames"
         minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
         versionCode overrideVersionCode ? overrideVersionCode.toInteger() : 13
         versionName overrideVersionName ? overrideVersionName.toString() : "2.1.1"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"

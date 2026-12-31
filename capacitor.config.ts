@@ -17,6 +17,7 @@ const config: CapacitorConfig = {
   },
   server: {
     url: "https://smymgame.tesarsoft.com",
+    errorPath: "index.html",
     allowNavigation: [
       "youth.columbuschurch.org",
       "*.youth.columbuschurch.org",
