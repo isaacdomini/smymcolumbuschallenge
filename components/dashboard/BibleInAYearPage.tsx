@@ -4,6 +4,7 @@ import { apiFetch } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { storage } from '../../utils/storage';
 import AuthModal from '../auth/AuthModal';
+import AttributionFooter from '../AttributionFooter';
 import {
   API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
 } from './bibleReadingShared';
@@ -987,12 +988,6 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               >
                 Watch on YouTube
               </a>
-              <p className="text-xs text-gray-400">
-                <a href={data.media.en.episodeUrl} target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400 underline-offset-2 hover:underline">
-                  The Bible in a Year (with Fr. Mike Schmitz)
-                </a>
-                {' · Ascension'}
-              </p>
             </div>
           )}
 
@@ -1047,13 +1042,6 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               >
                 Open on YouTube
               </a>
-              <p lang="ml" className="text-xs text-gray-400 leading-relaxed">
-                <a href={data.media.ml.episodeUrl} target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400">
-                  The Bible in a Year – Malayalam (Fr. Daniel Poovannathil)
-                </a>
-                {' · '}
-                <a href="https://www.biyindia.com" target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400">BIY India</a>
-              </p>
             </div>
           )}
         </section>
@@ -1349,6 +1337,11 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           {prefsStatus && <p className={`text-sm mt-2 ${prefsStatus === 'Saved' ? 'text-green-400' : 'text-red-400'}`}>{prefsStatus}</p>}
         </section>
       )}
+
+      <AttributionFooter
+        enEpisodeUrl={isFullReading && !error ? data?.media?.en?.episodeUrl : undefined}
+        mlEpisodeUrl={isFullReading && !error ? data?.media?.ml?.episodeUrl : undefined}
+      />
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
 

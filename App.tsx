@@ -5,7 +5,6 @@ import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { useLogger } from './hooks/useLogger';
 import Header from './components/Header';
 import BottomNav from './components/BottomNav';
-import AttributionFooter from './components/AttributionFooter';
 import Countdown from './components/dashboard/Countdown';
 import Leaderboard from './components/dashboard/Leaderboard';
 import SupportForm from './components/SupportForm';
@@ -980,7 +979,6 @@ const MainContent: React.FC = () => {
               {renderContent()}
             </Suspense>
           </ChunkErrorBoundary>
-          <AttributionFooter />
         </main>
 
         <AddToHomeScreen offsetForBottomNav={!isGameRoute} />
