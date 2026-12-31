@@ -65,7 +65,8 @@ export const runDailyReminderJob = async () => {
             try {
                 await sendPushNotification(user.id, {
                     title: 'Daily Challenge Reminder',
-                    body: `Hi ${user.name}, time for today's ${gameLabel}!`
+                    body: `Hi ${user.name}, time for today's ${gameLabel}!`,
+                    url: '/challenges'
                 });
             } catch (err) {
                 console.error(`Failed to send reminder to user ${user.id}:`, err);

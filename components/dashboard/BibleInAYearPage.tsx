@@ -8,6 +8,7 @@ import {
   API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
+import BibleReadingAnnouncement from './BibleReadingAnnouncement';
 import ReadingCalendar from './ReadingCalendar';
 import { getStoredLocalRemindersFlag, refreshLocalReadingReminders, subscribeLocalReminderOwnership } from '../../services/localReadingReminders';
 import FloatingAudioControls from './FloatingAudioControls';
@@ -32,13 +33,42 @@ interface Preferences {
 
 const DEFAULT_PREFS: Preferences = { readingRemindersEnabled: true, morningReminderHour: 5, eveningReminderHour: 19 };
 
-function dayFromLocation(): number | null {
-  const m = window.location.pathname.match(/^\/bible-in-a-year\/(\d+)/);
-  const q = new URLSearchParams(window.location.search).get('day');
+function readLocationParts(locationPath?: string): { pathname: string; search: string } {
+  const rawLoc = locationPath ?? `${window.location.pathname}${window.location.search}`;
+  const withoutHash = rawLoc.split('#')[0] || '/';
+  const qIndex = withoutHash.indexOf('?');
+  if (qIndex === -1) return { pathname: withoutHash || '/', search: '' };
+  return { pathname: withoutHash.slice(0, qIndex) || '/', search: withoutHash.slice(qIndex) };
+}
+
+function isFullReadingRoute(locationPath?: string): boolean {
+  const { pathname, search } = readLocationParts(locationPath);
+  if (/^\/bible-in-a-year\/\d+/.test(pathname)) return true;
+  if (pathname === '/bible-in-a-year' && search) {
+    const q = new URLSearchParams(search).get('day');
+    const n = q ? Number(q) : NaN;
+    if (Number.isInteger(n) && n >= 1 && n <= 365) return true;
+  }
+  return false;
+}
+
+function dayFromLocation(locationPath?: string): number | null {
+  const { pathname, search } = readLocationParts(locationPath);
+  const m = pathname.match(/^\/bible-in-a-year\/(\d+)/);
+  const q = new URLSearchParams(search).get('day');
   const raw = m ? m[1] : q;
   if (!raw) return null;
   const n = Number(raw);
   return Number.isInteger(n) && n >= 1 && n <= 365 ? n : null;
+}
+
+function getReadingExcerpt(data: DailyReadingResponse | null, lang: Lang): string {
+  if (!data || data.readings.length === 0) return '';
+  const version = lang === 'ml' ? 'poc' : 'nrsvue';
+  const first = data.readings[0].passages[version];
+  const verses = first?.chapters?.flatMap(ch => ch.verses) ?? [];
+  const text = verses.slice(0, 2).map(v => v.text.replace(/\s*\n\s*/g, ' ')).join(' ');
+  return text.length > 220 ? text.slice(0, 217).trimEnd() + '…' : text;
 }
 
 function formatHour(h: number): string {
@@ -58,8 +88,9 @@ async function authHeaders(): Promise<Record<string, string>> {
 
 const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationPath }) => {
   const { user } = useAuth();
+  const isFullReading = isFullReadingRoute(locationPath);
   const [lang, setLang] = useState<Lang>(readStoredLang);
-  const [day, setDay] = useState<number | null>(dayFromLocation);
+  const [day, setDay] = useState<number | null>(() => dayFromLocation(locationPath));
   const [data, setData] = useState<DailyReadingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -75,8 +106,9 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const [savingDay, setSavingDay] = useState<number | null>(null);
   const [celebrationKey, setCelebrationKey] = useState(0);
   const [prefsStatus, setPrefsStatus] = useState<string | null>(null);
-  const [showGrid, setShowGrid] = useState(false);
+  const [showGrid, setShowGrid] = useState(!isFullReading);
   const [authOpen, setAuthOpen] = useState(false);
+  const prevIsFullReadingRef = useRef(isFullReading);
 
   const completedDaysRef = useRef<number[]>([]);
   completedDaysRef.current = completedDays;
@@ -125,8 +157,13 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       const wasViewingToday = viewing === null || viewing === loadedTodayDay.current;
       if (wasViewingToday) {
         setDay(null);
-        if (window.location.pathname !== '/bible-in-a-year' || window.location.search) {
-          navigate('/bible-in-a-year', undefined, { replace: true });
+        const currentPath = window.location.pathname;
+        const isOverviewPath = currentPath === '/' || currentPath === '/bible-in-a-year';
+        if (!isOverviewPath || window.location.search.includes('day=')) {
+          const params = new URLSearchParams(window.location.search);
+          params.delete('day');
+          const qs = params.toString();
+          navigate(`/${qs ? `?${qs}` : ''}`, undefined, { replace: true });
         }
       }
       setReloadKey(k => k + 1);
@@ -189,7 +226,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   // don't fire popstate, so follow the route the app passes in.
   useEffect(() => {
     if (locationPath === undefined) return;
-    setDay(dayFromLocation());
+    setDay(dayFromLocation(locationPath));
   }, [locationPath]);
 
   const chooseLang = (l: Lang) => {
@@ -201,8 +238,16 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     if (!data) return;
     const clamped = Math.max(1, Math.min(data.total_days, d));
     setDay(clamped);
-    navigate(`/bible-in-a-year/${clamped}`);
-    readingTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (isFullReading) {
+      navigate(`/bible-in-a-year/${clamped}`);
+      readingTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  };
+
+  const openFullReading = () => {
+    const targetDay = data?.day ?? day;
+    navigate(targetDay ? `/bible-in-a-year/${targetDay}` : '/bible-in-a-year/1');
+    readingTopRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
   };
 
   const markDayCompleted = useCallback(async (d: number) => {
@@ -339,6 +384,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
   // Scroll to complete: watch a sentinel at the end of the displayed reading passages.
   useEffect(() => {
+    if (!isFullReading) return;
     if (!user || progressLoadedFor !== user.id) return;
     if (currentDay === null || loading || error || readingCount === 0) return;
     if (completedDaysRef.current.includes(currentDay)) return;
@@ -450,7 +496,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         : null;
       (rootEl ?? window).removeEventListener('scroll', onScroll);
     };
-  }, [user, progressLoadedFor, currentDay, loading, error, readingCount, lang, markDayCompleted]);
+  }, [isFullReading, user, progressLoadedFor, currentDay, loading, error, readingCount, lang, markDayCompleted]);
 
   const version = lang === 'ml' ? 'poc' : 'nrsvue';
   const ml = lang === 'ml';
@@ -693,7 +739,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
   // Load the current day's episode into the native player once playback has been requested.
   useEffect(() => {
-    if (!nativePlaybackRequested || !useNativeAudio || !nativeTrackUrl || mediaDay === null) return;
+    if (!isFullReading || !nativePlaybackRequested || !useNativeAudio || !nativeTrackUrl || mediaDay === null) return;
     let cancelled = false;
     loadNativeAudio({
       url: nativeTrackUrl,
@@ -726,7 +772,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
   // The native player has no timeupdate event, so poll its position while it is loaded.
   useEffect(() => {
-    if (!useNativeAudio || !nativeTrackUrl) return;
+    if (!isFullReading || !useNativeAudio || !nativeTrackUrl) return;
     let stopped = false;
     const tick = async () => {
       const pos = await getNativeAudioPosition();
@@ -746,6 +792,22 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   useEffect(() => () => {
     if (useNativeAudioRef.current) releaseNativeAudio().catch(() => { });
   }, []);
+
+  // Reset calendar expansion and stop audio when switching between overview and full reading views.
+  useEffect(() => {
+    if (prevIsFullReadingRef.current === isFullReading) return;
+    prevIsFullReadingRef.current = isFullReading;
+    if (!isFullReading) {
+      setShowGrid(true);
+      setIsPlaying(false);
+      setHasStartedAudio(false);
+      setPausedFromFloating(false);
+      setIsFloatingDismissed(false);
+      if (useNativeAudioRef.current) releaseNativeAudio().catch(() => { });
+    } else {
+      setShowGrid(false);
+    }
+  }, [isFullReading]);
 
   const toggleFloatingPlay = () => {
     if (useNativeAudioRef.current) {
@@ -809,65 +871,76 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     setCurrentTime(seconds);
   };
 
+  const excerpt = getReadingExcerpt(data, lang);
+  const readFullLabel = data && data.day !== data.today_day
+    ? `Read Day ${data.day} Full Reading`
+    : "Read Today's Full Reading";
+
+  const languageToggle = (
+    <div className="selah-segmented flex bg-gray-900 border border-gray-600 rounded-lg p-0.5 shrink-0" role="group" aria-label="Language">
+      {(['en', 'ml'] as Lang[]).map(l => (
+        <button
+          key={l}
+          type="button"
+          onClick={() => chooseLang(l)}
+          aria-pressed={lang === l}
+          lang={l}
+          className={`selah-segmented-btn px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${lang === l ? 'selah-segmented-active bg-yellow-500 text-gray-900' : 'text-gray-300 hover:text-white'}`}
+        >
+          {l === 'en' ? 'English' : 'മലയാളം'}
+        </button>
+      ))}
+    </div>
+  );
+
   return (
-    <div ref={readingTopRef} className={`max-w-4xl mx-auto text-left space-y-5 ${showFloatingAudio ? (isFloatingDismissed ? 'pb-20' : 'pb-44') : ''}`}>
-      <button onClick={() => navigate('/')} className="text-gray-400 hover:text-yellow-400 text-sm">← Back to Home</button>
+    <div ref={readingTopRef} className={`max-w-4xl mx-auto text-left space-y-5 ${isFullReading && showFloatingAudio ? (isFloatingDismissed ? 'pb-20' : 'pb-44') : ''}`}>
+      {isFullReading ? (
+        <>
+          <button onClick={() => navigate('/')} className="text-gray-400 hover:text-yellow-400 text-sm">← Back to Readings</button>
 
-      {guestBanner}
+          {guestBanner}
 
-      <section className="selah-card bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700" aria-label="Bible in a Year reading">
-        <div className="p-5 sm:p-6 border-b border-gray-700">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
-              <h1 lang={lang} className={`font-bold text-white mt-2 ${ml ? 'text-2xl leading-relaxed' : 'text-3xl'}`}>
-                {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
-              </h1>
-            </div>
-            <div className="selah-segmented flex bg-gray-900 border border-gray-600 rounded-lg p-0.5 shrink-0" role="group" aria-label="Language">
-              {(['en', 'ml'] as Lang[]).map(l => (
-                <button
-                  key={l}
-                  type="button"
-                  onClick={() => chooseLang(l)}
-                  aria-pressed={lang === l}
-                  lang={l}
-                  className={`selah-segmented-btn px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${lang === l ? 'selah-segmented-active bg-yellow-500 text-gray-900' : 'text-gray-300 hover:text-white'}`}
-                >
-                  {l === 'en' ? 'English' : 'മലയാളം'}
-                </button>
-              ))}
-            </div>
-          </div>
+          <section className="selah-card bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700" aria-label="Bible in a Year reading">
+            <div className="p-5 sm:p-6 border-b border-gray-700">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold min-w-0">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
+                  {languageToggle}
+                </div>
+                <h1 lang={lang} className={`font-bold text-white ${ml ? 'text-2xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
+                  {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
+                </h1>
+              </div>
 
-          {data && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span lang={lang} className="selah-chip bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
-                {UI.dayOf[lang](data.day, data.total_days)}
-              </span>
-              <span lang={lang} className="text-gray-300 text-sm">{formatDate(data.date, lang)}</span>
-              {data.day === data.today_day && (
-                <span lang={lang} className="text-xs text-yellow-300 font-semibold">{UI.today[lang]}</span>
+              {data && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span lang={lang} className="selah-chip bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
+                    {UI.dayOf[lang](data.day, data.total_days)}
+                  </span>
+                  <span lang={lang} className="text-gray-300 text-sm">{formatDate(data.date, lang)}</span>
+                  {data.day === data.today_day && (
+                    <span lang={lang} className="text-xs text-yellow-300 font-semibold">{UI.today[lang]}</span>
+                  )}
+                  {data.period && (
+                    <span
+                      lang={lang}
+                      className={`text-sm font-semibold px-2.5 py-1 rounded-full border border-white/20 ${ml ? 'leading-relaxed' : ''}`}
+                      style={{ backgroundColor: data.period.color, color: data.period.text_color }}
+                    >
+                      {data.period.name[lang]}
+                    </span>
+                  )}
+                  {data.is_preview && data.day === 1 && (
+                    <span lang={lang} className="text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-md bg-yellow-500/15 text-yellow-300 border border-yellow-500/40">
+                      {UI.preview[lang]}
+                    </span>
+                  )}
+                </div>
               )}
-              {data.period && (
-                <span
-                  lang={lang}
-                  className={`text-sm font-semibold px-2.5 py-1 rounded-full border border-white/20 ${ml ? 'leading-relaxed' : ''}`}
-                  style={{ backgroundColor: data.period.color, color: data.period.text_color }}
-                >
-                  {data.period.name[lang]}
-                </span>
-              )}
-              {data.is_preview && data.day === 1 && (
-                <span lang={lang} className="text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-md bg-yellow-500/15 text-yellow-300 border border-yellow-500/40">
-                  {UI.preview[lang]}
-                </span>
-              )}
-            </div>
-          )}
 
-          {data && user && <div className="mt-4">{completionButton()}</div>}
-        </div>
+              {data && user && <div className="mt-4">{completionButton()}</div>}
+            </div>
 
       {data && !error && data.media && (lang === 'ml' ? data.media.ml : data.media.en) && (
         <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
@@ -1053,6 +1126,109 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           </div>
         )}
       </section>
+        </>
+      ) : (
+        <>
+          <BibleReadingAnnouncement lang={lang} />
+
+          <section id="daily-reading" className="selah-card bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700 text-left" aria-label="Bible in a Year daily reading">
+            <div className="p-4 sm:p-6">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold min-w-0">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
+                  {languageToggle}
+                </div>
+                <h1 lang={lang} className={`font-bold text-white ${ml ? 'text-xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
+                  {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
+                </h1>
+              </div>
+
+              {loading && !data && (
+                <div className="py-6 text-center">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-yellow-400 mx-auto"></div>
+                </div>
+              )}
+              {error && !loading && (
+                <div className="py-4 text-center">
+                  <p lang={lang} className="text-red-400 mb-3">{UI.error[lang]}</p>
+                  <button onClick={() => setReloadKey(k => k + 1)} className="selah-btn-primary bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-2 px-5 rounded-lg">
+                    {UI.retry[lang]}
+                  </button>
+                </div>
+              )}
+
+              {data && !error && (
+                <>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span lang={lang} className="selah-chip bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
+                      {UI.dayOf[lang](data.day, data.total_days)}
+                    </span>
+                    <span lang={lang} className="text-gray-300 text-sm">{formatDate(data.date, lang)}</span>
+                    {data.day === data.today_day && (
+                      <span lang={lang} className="text-xs text-yellow-300 font-semibold">{UI.today[lang]}</span>
+                    )}
+                    {data.period && (
+                      <span
+                        lang={lang}
+                        className={`text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-full border border-white/20 ${ml ? 'leading-relaxed' : ''}`}
+                        style={{ backgroundColor: data.period.color, color: data.period.text_color }}
+                      >
+                        {data.period.name[lang]}
+                      </span>
+                    )}
+                    {data.is_preview && data.day === 1 && (
+                      <span lang={lang} className="text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-md bg-yellow-500/15 text-yellow-300 border border-yellow-500/40">
+                        {UI.preview[lang]}
+                      </span>
+                    )}
+                    {user && currentDayDone && (
+                      <span className="inline-flex items-center gap-1 bg-green-600/20 text-green-300 border border-green-600/40 text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-full">
+                        ✓ Completed
+                      </span>
+                    )}
+                  </div>
+
+                  <ul className="mt-3 space-y-1">
+                    {data.readings.map((reading, i) => (
+                      <li key={i} lang={lang} className={`text-gray-100 ${reading.is_narrative ? 'font-semibold' : ''} ${reading.is_connected_psalm ? 'italic' : ''} ${ml ? 'leading-relaxed' : ''}`}>
+                        {reading.label[lang]}
+                      </li>
+                    ))}
+                  </ul>
+
+                  {excerpt && (
+                    <p lang={lang} className={`mt-3 text-gray-300/90 italic line-clamp-3 ${ml ? 'leading-relaxed' : ''}`}>
+                      “{excerpt}”
+                    </p>
+                  )}
+
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={openFullReading}
+                      className="selah-btn-primary w-full sm:w-auto bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-2.5 px-5 rounded-lg transition-colors"
+                    >
+                      {readFullLabel}
+                    </button>
+                    {data.day !== data.today_day && (
+                      <button
+                        type="button"
+                        onClick={() => setDay(null)}
+                        lang={lang}
+                        className="text-sm font-medium text-yellow-400 hover:underline"
+                      >
+                        {UI.backToToday[lang]}
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+
+          {guestBanner}
+        </>
+      )}
 
       {/* Day selector: available to everyone */}
       <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6">
@@ -1176,7 +1352,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
 
-      {data && !error && data.readings.length > 0 && (
+      {isFullReading && data && !error && data.readings.length > 0 && (
         <ReadingProgressCircle
           contentRef={readingContentRef}
           scrollAnchorRef={readingTopRef}
@@ -1193,7 +1369,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         />
       )}
 
-      {showFloatingAudio && data && (
+      {isFullReading && showFloatingAudio && data && (
         <FloatingAudioControls
           day={data.day}
           languageLabel={lang === 'ml' ? 'Malayalam' : 'English'}
