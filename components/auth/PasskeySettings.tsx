@@ -2,6 +2,11 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useAuth } from '../../hooks/useAuth';
 import { listPasskeys, deletePasskey, PasskeyCredential } from '../../services/api';
 import { Capacitor } from '@capacitor/core';
+import {
+  PASSKEYS_URL,
+  copyPasskeysUrl,
+  openPasskeysExternally,
+} from '../../utils/passkeyBrowser';
 
 function deviceLabel(transports: string[] | null): string {
   const t = Array.isArray(transports) ? transports : [];
@@ -26,6 +31,7 @@ const PasskeySettings: React.FC<{ locationPath?: string }> = ({ locationPath }) 
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
+  const [linkStatus, setLinkStatus] = useState<'android-chrome' | 'copied' | 'copy-failed' | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -89,6 +95,27 @@ const PasskeySettings: React.FC<{ locationPath?: string }> = ({ locationPath }) 
   };
 
   const native = Capacitor.isNativePlatform();
+  const platform = Capacitor.getPlatform();
+  const isAndroidNative = native && platform === 'android';
+  const isIOSNative = native && platform === 'ios';
+
+  const openPasskeysInBrowser = async () => {
+    const result = await openPasskeysExternally();
+    if (
+      result.method === 'android-chrome' ||
+      result.method === 'copied' ||
+      result.method === 'copy-failed'
+    ) {
+      setLinkStatus(result.method);
+    } else {
+      setLinkStatus(null);
+    }
+  };
+
+  const handleCopyPasskeysLink = async () => {
+    const copied = await copyPasskeysUrl(PASSKEYS_URL);
+    setLinkStatus(copied ? 'copied' : 'copy-failed');
+  };
 
   return (
     <div id="passkeys" className="mt-10 pt-6 border-t border-gray-700">
@@ -160,11 +187,58 @@ const PasskeySettings: React.FC<{ locationPath?: string }> = ({ locationPath }) 
           {busy ? 'Waiting for passkey…' : passkeys.length > 0 ? 'Add Passkey' : 'Set up Passkey'}
         </button>
       ) : (
-        <p className="text-gray-300 bg-gray-900/60 border border-gray-700 rounded-lg px-4 py-3">
-          {native
-            ? 'Passkeys are not available in this version of the app. Update the app, or open Selah in Safari or Chrome to set up a passkey.'
-            : 'This browser does not support passkeys. Try a current version of Safari, Chrome, or Edge, or use the Selah app.'}
-        </p>
+        <div className="bg-gray-900/60 border border-gray-700 rounded-lg px-4 py-3 space-y-3">
+          <p className="text-gray-300">
+            {native
+              ? isAndroidNative
+                ? 'Passkeys are not enabled in this version of the Selah Android app yet. Update the app once available, or open Selah in Chrome to set up a passkey.'
+                : isIOSNative
+                  ? 'Passkeys are not available in this version of the Selah iOS app. Update the app, or open Selah in Safari to set up a passkey.'
+                  : 'Passkeys are not available in this version of the app. Update the app, or open Selah in your browser to set up a passkey.'
+              : 'This browser does not support passkeys. Try a current version of Safari, Chrome, or Edge, or use the Selah app.'}
+          </p>
+          {native && (
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={openPasskeysInBrowser}
+                className="selah-btn-secondary bg-gray-800 hover:bg-gray-700 border border-gray-600 text-yellow-400 font-semibold py-2 px-4 rounded-lg text-sm transition-colors"
+              >
+                {isAndroidNative
+                  ? 'Open in Chrome'
+                  : isIOSNative
+                    ? 'Open in Safari'
+                    : 'Open in Browser'}
+              </button>
+              <button
+                type="button"
+                onClick={handleCopyPasskeysLink}
+                className="text-sm text-gray-400 hover:text-yellow-400 px-2 py-2 transition-colors"
+              >
+                {linkStatus === 'copied' ? 'Link copied' : 'Copy link'}
+              </button>
+            </div>
+          )}
+          {native && linkStatus && (
+            <div className="space-y-1.5" aria-live="polite">
+              <p className={`text-sm ${linkStatus === 'copied' ? 'text-green-400' : 'text-gray-300'}`}>
+                {linkStatus === 'copied'
+                  ? `Link copied. Open ${isAndroidNative ? 'Chrome' : isIOSNative ? 'Safari' : 'your browser'} and paste it to set up a passkey.`
+                  : linkStatus === 'android-chrome'
+                    ? "If Chrome didn't open, copy the link below and open it in Chrome to set up a passkey."
+                    : `Copy the link below and open it in ${isAndroidNative ? 'Chrome' : isIOSNative ? 'Safari' : 'your browser'} to set up a passkey.`}
+              </p>
+              <input
+                type="text"
+                readOnly
+                value={PASSKEYS_URL}
+                onFocus={(e) => e.currentTarget.select()}
+                aria-label="Passkeys setup URL"
+                className="w-full bg-gray-950 border border-gray-700 rounded-md px-3 py-1.5 text-xs text-gray-200 font-mono select-all"
+              />
+            </div>
+          )}
+        </div>
       )}
     </div>
   );

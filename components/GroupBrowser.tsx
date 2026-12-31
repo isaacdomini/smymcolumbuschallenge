@@ -104,7 +104,7 @@ const GroupBrowser: React.FC<GroupBrowserProps> = ({ onBack, navigate }) => {
   const handleSwitchGroup = (group: Group & { role: string }) => {
     setCurrentGroup(group);
     storage.set('selectedGroupId', group.id);
-    navigate('/');
+    navigate('/challenges');
     window.location.reload();
   };
 

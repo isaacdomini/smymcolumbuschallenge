@@ -1,20 +1,37 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
+import toast from 'react-hot-toast';
 import { apiFetch } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
+import { useSavedVerses } from '../../hooks/useSavedVerses';
 import { storage } from '../../utils/storage';
-import AuthModal from '../auth/AuthModal';
+import { useReadingFontSize } from '../../utils/readingFontSize';
 import {
-  API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
+  SelectedVerse,
+  buildBookmarkPayloadsFromSelection,
+  copyTextToClipboard,
+  findCoveringBookmark,
+  formatVerseCopyText,
+  isVerseBookmarked,
+  makeVerseSelectionKey,
+} from '../../utils/verses';
+import AuthModal from '../auth/AuthModal';
+import AttributionFooter from '../AttributionFooter';
+import {
+  API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, deviceTimeZone, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
+import BibleReadingAnnouncement from './BibleReadingAnnouncement';
 import ReadingCalendar from './ReadingCalendar';
+import ReadingDisplayControls from './ReadingDisplayControls';
+import VerseActionBar from './VerseActionBar';
 import {
   getStoredLocalRemindersFlag, planDayForLocalDate, refreshLocalReadingReminders, subscribeLocalReminderOwnership,
 } from '../../services/localReadingReminders';
-import { currentReadingStreak, dismissStreakCountdown, syncStreakCountdown } from '../../services/streakCountdown';
+import { dismissStreakCountdown, syncStreakCountdown } from '../../services/streakCountdown';
 import FloatingAudioControls from './FloatingAudioControls';
 import NativeAudioControls from './NativeAudioControls';
+import ReadingProgressCircle from './ReadingProgressCircle';
 import {
   getNativeAudioPosition, isNativeBackgroundAudioAvailable, loadNativeAudio, pauseNativeAudio,
   playNativeAudio, releaseNativeAudio, seekNativeAudio, setNativeAudioEvents,
@@ -33,14 +50,58 @@ interface Preferences {
 }
 
 const DEFAULT_PREFS: Preferences = { readingRemindersEnabled: true, morningReminderHour: 5, eveningReminderHour: 19 };
+const AUTO_COMPLETE_BUFFER_MS = 20_000;
 
-function dayFromLocation(): number | null {
-  const m = window.location.pathname.match(/^\/bible-in-a-year\/(\d+)/);
-  const q = new URLSearchParams(window.location.search).get('day');
+function readLocationParts(locationPath?: string): { pathname: string; search: string; hash: string } {
+  const rawLoc = locationPath ?? `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  const hashIndex = rawLoc.indexOf('#');
+  const hash = hashIndex === -1 ? '' : rawLoc.slice(hashIndex);
+  const withoutHash = (hashIndex === -1 ? rawLoc : rawLoc.slice(0, hashIndex)) || '/';
+  const qIndex = withoutHash.indexOf('?');
+  if (qIndex === -1) return { pathname: withoutHash || '/', search: '', hash };
+  return { pathname: withoutHash.slice(0, qIndex) || '/', search: withoutHash.slice(qIndex), hash };
+}
+
+function isTodayFullReadingRoute(locationPath?: string): boolean {
+  const { pathname } = readLocationParts(locationPath);
+  return pathname === '/bible-in-a-year/today' || pathname === '/bible-in-a-year/today/';
+}
+
+function isFullReadingRoute(locationPath?: string): boolean {
+  const { pathname, search } = readLocationParts(locationPath);
+  if (/^\/bible-in-a-year\/(?:\d+|today)(?:\/|$)/.test(pathname)) return true;
+  if (pathname === '/bible-in-a-year' && search) {
+    const q = new URLSearchParams(search).get('day');
+    const n = q ? Number(q) : NaN;
+    if (Number.isInteger(n) && n >= 1 && n <= 365) return true;
+  }
+  return false;
+}
+
+function dayFromLocation(locationPath?: string): number | null {
+  const { pathname, search } = readLocationParts(locationPath);
+  const m = pathname.match(/^\/bible-in-a-year\/(\d+)/);
+  const q = new URLSearchParams(search).get('day');
   const raw = m ? m[1] : q;
   if (!raw) return null;
   const n = Number(raw);
   return Number.isInteger(n) && n >= 1 && n <= 365 ? n : null;
+}
+
+function langFromLocation(locationPath?: string): Lang | null {
+  const { search } = readLocationParts(locationPath);
+  if (!search) return null;
+  const raw = new URLSearchParams(search).get('lang');
+  return raw === 'en' || raw === 'ml' ? raw : null;
+}
+
+function getReadingExcerpt(data: DailyReadingResponse | null, lang: Lang): string {
+  if (!data || data.readings.length === 0) return '';
+  const version = lang === 'ml' ? 'poc' : 'nrsvue';
+  const first = data.readings[0].passages[version];
+  const verses = first?.chapters?.flatMap(ch => ch.verses) ?? [];
+  const text = verses.slice(0, 2).map(v => v.text.replace(/\s*\n\s*/g, ' ')).join(' ');
+  return text.length > 220 ? text.slice(0, 217).trimEnd() + '…' : text;
 }
 
 function formatHour(h: number): string {
@@ -60,8 +121,14 @@ async function authHeaders(): Promise<Record<string, string>> {
 
 const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationPath }) => {
   const { user } = useAuth();
-  const [lang, setLang] = useState<Lang>(readStoredLang);
-  const [day, setDay] = useState<number | null>(dayFromLocation);
+  const { fontSizeStep } = useReadingFontSize();
+  const { bookmarks, saveBookmark, removeBookmark } = useSavedVerses();
+  const isFullReading = isFullReadingRoute(locationPath);
+  const [lang, setLang] = useState<Lang>(() => langFromLocation(locationPath) ?? readStoredLang());
+  const [selectedVersesMap, setSelectedVersesMap] = useState<Map<string, SelectedVerse>>(() => new Map());
+  const [savingVerse, setSavingVerse] = useState(false);
+  const [flashAnchorId, setFlashAnchorId] = useState<string | null>(null);
+  const [day, setDay] = useState<number | null>(() => dayFromLocation(locationPath));
   const [data, setData] = useState<DailyReadingResponse | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
@@ -69,11 +136,42 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const [progressReloadKey, setProgressReloadKey] = useState(0);
 
   const [completedDays, setCompletedDays] = useState<number[]>([]);
+  const [progressLoadedFor, setProgressLoadedFor] = useState<string | null>(null);
+  const [currentStreak, setCurrentStreak] = useState(0);
+  const currentStreakRef = useRef(0);
+  currentStreakRef.current = currentStreak;
+  const [longestStreak, setLongestStreak] = useState(0);
+  const [streakActiveToday, setStreakActiveToday] = useState(false);
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFS);
   const [savingDay, setSavingDay] = useState<number | null>(null);
+  const [autoCompleteReadyKey, setAutoCompleteReadyKey] = useState<string | null>(null);
+  const [celebration, setCelebration] = useState<{ day: number | null; key: number }>({ day: null, key: 0 });
   const [prefsStatus, setPrefsStatus] = useState<string | null>(null);
-  const [showGrid, setShowGrid] = useState(false);
+  const [showGrid, setShowGrid] = useState(!isFullReading);
   const [authOpen, setAuthOpen] = useState(false);
+  const prevIsFullReadingRef = useRef(isFullReading);
+  const isFullReadingRef = useRef(isFullReading);
+  isFullReadingRef.current = isFullReading;
+  const pendingMidnightRolloverRef = useRef(isTodayFullReadingRoute(locationPath));
+  const programmaticScrollUntilRef = useRef(0);
+  const userIdRef = useRef<string | null>(user?.id ?? null);
+  userIdRef.current = user?.id ?? null;
+
+  const markProgrammaticScroll = useCallback((durationMs = 800) => {
+    programmaticScrollUntilRef.current = Math.max(programmaticScrollUntilRef.current, Date.now() + durationMs);
+  }, []);
+
+  const completedDaysRef = useRef<number[]>([]);
+  completedDaysRef.current = completedDays;
+  const autoCompletedKeysRef = useRef<Set<string>>(new Set());
+  const inFlightCompleteDaysRef = useRef<Set<number>>(new Set());
+  const progressMutationSeqRef = useRef(0);
+  const appliedStreakSeqRef = useRef(0);
+  const progressStateVersionRef = useRef(0);
+  const dayMutationVersionsRef = useRef<Map<number, { version: number; completed: boolean }>>(new Map());
+  const progressUserIdRef = useRef<string | null>(null);
+  const readingContentRef = useRef<HTMLDivElement | null>(null);
+  const readingEndSentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Load reading
   useEffect(() => {
@@ -91,6 +189,15 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         loadedDate.current = todayOnDevice();
         loadedTodayDay.current = json.today_day;
         setData(json);
+        if (pendingMidnightRolloverRef.current) {
+          pendingMidnightRolloverRef.current = false;
+          if (isFullReadingRef.current) {
+            const params = new URLSearchParams(window.location.search);
+            params.delete('day');
+            const qs = params.toString();
+            navigate(`/bible-in-a-year/${json.today_day}${qs ? `?${qs}` : ''}`, undefined, { replace: true });
+          }
+        }
       })
       .catch(() => { if (!cancelled) setError(true); })
       .finally(() => { if (!cancelled) setLoading(false); });
@@ -115,8 +222,17 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       const wasViewingToday = viewing === null || viewing === loadedTodayDay.current;
       if (wasViewingToday) {
         setDay(null);
-        if (window.location.pathname !== '/bible-in-a-year' || window.location.search) {
-          navigate('/bible-in-a-year', undefined, { replace: true });
+        if (isFullReadingRef.current) {
+          pendingMidnightRolloverRef.current = true;
+        } else {
+          const currentPath = window.location.pathname;
+          const isOverviewPath = currentPath === '/' || currentPath === '/bible-in-a-year';
+          if (!isOverviewPath || window.location.search.includes('day=')) {
+            const params = new URLSearchParams(window.location.search);
+            params.delete('day');
+            const qs = params.toString();
+            navigate(`/${qs ? `?${qs}` : ''}`, undefined, { replace: true });
+          }
         }
       }
       setReloadKey(k => k + 1);
@@ -141,36 +257,67 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   // Load progress for logged-in users
   useEffect(() => {
     let cancelled = false;
+    const nextUid = user?.id ?? null;
+    if (progressUserIdRef.current !== nextUid) {
+      progressUserIdRef.current = nextUid;
+      progressMutationSeqRef.current++;
+      appliedStreakSeqRef.current = progressMutationSeqRef.current;
+      progressStateVersionRef.current++;
+      dayMutationVersionsRef.current.clear();
+    }
     if (!user) {
       setCompletedDays([]);
+      setProgressLoadedFor(null);
+      setCurrentStreak(0);
+      setLongestStreak(0);
+      setStreakActiveToday(false);
       setPrefs(DEFAULT_PREFS);
       dismissStreakCountdown().catch(() => { });
       return;
     }
+    const uid = user.id;
+    const loadVersion = progressStateVersionRef.current;
+    const loadStreakSeq = ++progressMutationSeqRef.current;
+    const loadPrefsSeq = prefsSaveSeq.current;
     (async () => {
       try {
-        const res = await apiFetch(`${API_BASE_URL}/bible-reading/progress`, { headers: await authHeaders() });
+        const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/progress`), { headers: await authHeaders() });
         if (!res.ok) return;
         const json = await res.json();
-        if (cancelled) return;
-        const loadedCompleted: number[] = Array.isArray(json.completedDays) ? json.completedDays : [];
-        const loadedPrefs: Preferences = json.preferences ?? DEFAULT_PREFS;
-        const todayDay = planDayForLocalDate(todayOnDevice());
-        const loadedStreak = currentReadingStreak(loadedCompleted, todayDay);
-        setCompletedDays(loadedCompleted);
-        if (json.preferences) setPrefs(json.preferences);
-        await syncStreakCountdown({
-          streak: loadedStreak,
-          dayNumber: todayDay,
-          readingRemindersEnabled: loadedPrefs.readingRemindersEnabled !== false,
-          eveningReminderHour: loadedPrefs.eveningReminderHour === undefined ? 19 : loadedPrefs.eveningReminderHour,
-          todayCompleted: loadedCompleted.includes(todayDay),
-        });
-        // Logout can dismiss the countdown while this sync is still running.
-        // A progress reload cancels this effect too, and that case must keep the new sync.
-        if (cancelled) {
-          const token = await storage.get('token');
-          if (!token) await dismissStreakCountdown();
+        if (cancelled || userIdRef.current !== uid) return;
+        const serverDays = Array.isArray(json.completedDays) ? json.completedDays : [];
+        const merged = new Set<number>(serverDays);
+        for (const [mutatedDay, mutation] of dayMutationVersionsRef.current.entries()) {
+          if (mutation.version > loadVersion) {
+            if (mutation.completed) merged.add(mutatedDay);
+            else merged.delete(mutatedDay);
+          }
+        }
+        const mergedDays = Array.from(merged).sort((a, b) => a - b);
+        completedDaysRef.current = mergedDays;
+        setCompletedDays(mergedDays);
+        applyStreakSnapshotIfLatest(json, loadStreakSeq);
+        if (json.preferences && prefsSaveSeq.current === loadPrefsSeq) {
+          setPrefs(json.preferences);
+        }
+        setProgressLoadedFor(uid);
+        if (loadStreakSeq >= appliedStreakSeqRef.current && prefsSaveSeq.current === loadPrefsSeq) {
+          const loadedPrefs: Preferences = json.preferences ?? DEFAULT_PREFS;
+          const todayDay = planDayForLocalDate(todayOnDevice());
+          const loadedStreak = typeof json.currentStreak === 'number' ? json.currentStreak : currentStreakRef.current;
+          await syncStreakCountdown({
+            streak: loadedStreak,
+            dayNumber: todayDay,
+            readingRemindersEnabled: loadedPrefs.readingRemindersEnabled !== false,
+            eveningReminderHour: loadedPrefs.eveningReminderHour === undefined ? 19 : loadedPrefs.eveningReminderHour,
+            todayCompleted: json.streakActiveToday === true || mergedDays.includes(todayDay),
+          });
+          // Logout can dismiss the countdown while this sync is still running.
+          // A progress reload cancels this effect too, and that case must keep the new sync.
+          if (cancelled) {
+            const token = await storage.get('token');
+            if (!token) await dismissStreakCountdown();
+          }
         }
       } catch { }
     })();
@@ -188,39 +335,145 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   // don't fire popstate, so follow the route the app passes in.
   useEffect(() => {
     if (locationPath === undefined) return;
-    setDay(dayFromLocation());
+    const urlLang = langFromLocation(locationPath);
+    if (urlLang) setLang(urlLang);
+    if (isTodayFullReadingRoute(locationPath)) {
+      if (data && loadedDate.current === todayOnDevice()) {
+        pendingMidnightRolloverRef.current = false;
+        const { search, hash } = readLocationParts(locationPath);
+        const params = new URLSearchParams(search);
+        params.delete('day');
+        const qs = params.toString();
+        navigate(`/bible-in-a-year/${data.today_day}${qs ? `?${qs}` : ''}${hash}`, undefined, { replace: true });
+        return;
+      }
+      pendingMidnightRolloverRef.current = true;
+      if (dayRef.current !== null) {
+        setDay(null);
+      } else if (loadedDate.current && loadedDate.current !== todayOnDevice()) {
+        setReloadKey(k => k + 1);
+      }
+      return;
+    }
+    pendingMidnightRolloverRef.current = false;
+    setDay(dayFromLocation(locationPath));
   }, [locationPath]);
 
   const chooseLang = (l: Lang) => {
     setLang(l);
     try { localStorage.setItem('smym-biy-language', l); } catch { }
+    const { pathname, search, hash } = readLocationParts(locationPath);
+    const params = new URLSearchParams(search);
+    if (params.has('lang')) {
+      params.delete('lang');
+      const qs = params.toString();
+      navigate(`${pathname}${qs ? `?${qs}` : ''}${hash}`, undefined, { replace: true });
+    }
   };
 
   const goToDay = (d: number) => {
     if (!data) return;
+    pendingMidnightRolloverRef.current = false;
     const clamped = Math.max(1, Math.min(data.total_days, d));
     setDay(clamped);
-    navigate(`/bible-in-a-year/${clamped}`);
-    readingTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    if (isFullReading) {
+      navigate(`/bible-in-a-year/${clamped}`);
+      markProgrammaticScroll(1200);
+      readingTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
+
+  const openFullReading = () => {
+    pendingMidnightRolloverRef.current = false;
+    const targetDay = data?.day ?? day;
+    navigate(targetDay ? `/bible-in-a-year/${targetDay}` : '/bible-in-a-year/1');
+    markProgrammaticScroll(250);
+    readingTopRef.current?.scrollIntoView({ behavior: 'auto', block: 'start' });
+  };
+
+  const applyDayCompletionChange = useCallback((d: number, completed: boolean) => {
+    const nextVersion = ++progressStateVersionRef.current;
+    dayMutationVersionsRef.current.set(d, { version: nextVersion, completed });
+    setCompletedDays(prev => {
+      const has = prev.includes(d);
+      const next = completed && !has
+        ? [...prev, d].sort((a, b) => a - b)
+        : (!completed && has ? prev.filter(dayNumber => dayNumber !== d) : prev);
+      completedDaysRef.current = next;
+      return next;
+    });
+  }, []);
+
+  const applyStreakSnapshotIfLatest = useCallback((json: any, reqSeq: number) => {
+    if (!json || reqSeq < appliedStreakSeqRef.current) return;
+    appliedStreakSeqRef.current = reqSeq;
+    if (typeof json.currentStreak === 'number') setCurrentStreak(json.currentStreak);
+    if (typeof json.longestStreak === 'number') setLongestStreak(json.longestStreak);
+    if (typeof json.streakActiveToday === 'boolean') setStreakActiveToday(json.streakActiveToday);
+  }, []);
+
+  const markDayCompleted = useCallback(async (d: number): Promise<boolean> => {
+    if (!user) return false;
+    if (completedDaysRef.current.includes(d) || inFlightCompleteDaysRef.current.has(d)) return false;
+    const uid = user.id;
+    const key = `${uid}:${d}`;
+    if (autoCompletedKeysRef.current.has(key)) return false;
+    inFlightCompleteDaysRef.current.add(d);
+    const reqSeq = ++progressMutationSeqRef.current;
+    setSavingDay(d);
+    try {
+      const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/complete`), {
+        method: 'POST',
+        headers: await authHeaders(),
+        body: JSON.stringify({ dayNumber: d, completed: true }),
+      });
+      if (!res.ok) return false;
+      const json = await res.json().catch(() => null);
+      if (userIdRef.current !== uid) return false;
+      autoCompletedKeysRef.current.add(key);
+      applyDayCompletionChange(d, true);
+      applyStreakSnapshotIfLatest(json, reqSeq);
+      setCelebration(prev => ({ day: d, key: prev.key + 1 }));
+      const todayDay = data?.today_day ?? planDayForLocalDate(todayOnDevice());
+      if (d === todayDay) {
+        dismissStreakCountdown().catch(() => { });
+      }
+      refreshLocalReadingReminders().catch(() => { });
+      return true;
+    } catch (e) {
+      console.error('Failed to auto-complete reading', e);
+      return false;
+    } finally {
+      inFlightCompleteDaysRef.current.delete(d);
+      setSavingDay(curr => (curr === d ? null : curr));
+    }
+  }, [user, applyDayCompletionChange, applyStreakSnapshotIfLatest, data?.today_day]);
 
   const toggleDay = useCallback(async (d: number) => {
     if (!user) { setAuthOpen(true); return; }
-    const completed = !completedDays.includes(d);
+    if (inFlightCompleteDaysRef.current.has(d)) return;
+    const uid = user.id;
+    const completed = !completedDaysRef.current.includes(d);
+    if (!completed) {
+      // Keep the key marked so scroll-to-complete doesn't immediately re-check a day the user just unmarked.
+      autoCompletedKeysRef.current.add(`${uid}:${d}`);
+    }
+    inFlightCompleteDaysRef.current.add(d);
+    const reqSeq = ++progressMutationSeqRef.current;
     setSavingDay(d);
     try {
-      const res = await apiFetch(`${API_BASE_URL}/bible-reading/complete`, {
+      const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/complete`), {
         method: 'POST',
         headers: await authHeaders(),
         body: JSON.stringify({ dayNumber: d, completed }),
       });
       if (res.ok) {
-        setCompletedDays(prev => {
-          const has = prev.includes(d);
-          if (completed && !has) return [...prev, d].sort((a, b) => a - b);
-          if (!completed && has) return prev.filter(dayNumber => dayNumber !== d);
-          return prev;
-        });
+        const json = await res.json().catch(() => null);
+        if (userIdRef.current !== uid) return;
+        autoCompletedKeysRef.current.add(`${uid}:${d}`);
+        applyDayCompletionChange(d, completed);
+        applyStreakSnapshotIfLatest(json, reqSeq);
+        if (completed) setCelebration(prev => ({ day: d, key: prev.key + 1 }));
         const todayDay = data?.today_day ?? planDayForLocalDate(todayOnDevice());
         if (d === todayDay && completed) {
           dismissStreakCountdown().catch(() => { });
@@ -231,15 +484,14 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     } catch (e) {
       console.error('Failed to update reading completion', e);
     } finally {
-      setSavingDay(null);
+      inFlightCompleteDaysRef.current.delete(d);
+      setSavingDay(curr => (curr === d ? null : curr));
     }
-  }, [user, completedDays, data?.today_day]);
+  }, [user, applyDayCompletionChange, applyStreakSnapshotIfLatest, data?.today_day]);
 
   // Save one at a time, in order, so an older response can't overwrite a newer choice.
   const prefsSaveChain = useRef<Promise<void>>(Promise.resolve());
   const prefsSaveSeq = useRef(0);
-  const userIdRef = useRef<string | null>(user?.id ?? null);
-  userIdRef.current = user?.id ?? null;
 
   const savePrefs = (next: Preferences) => {
     setPrefs(next);
@@ -264,7 +516,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       };
       if (!(await sessionStillOwnsSave())) return;
       try {
-        const res = await apiFetch(`${API_BASE_URL}/bible-reading/preferences`, {
+        const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/preferences`), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${queuedToken}` },
           body: JSON.stringify(next),
@@ -278,11 +530,11 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         const savedPrefs: Preferences = json.preferences ?? next;
         const todayDay = data?.today_day ?? planDayForLocalDate(todayOnDevice());
         await syncStreakCountdown({
-          streak: currentReadingStreak(completedDays, todayDay),
+          streak: currentStreakRef.current,
           dayNumber: todayDay,
           readingRemindersEnabled: savedPrefs.readingRemindersEnabled !== false,
           eveningReminderHour: savedPrefs.eveningReminderHour === undefined ? 19 : savedPrefs.eveningReminderHour,
-          todayCompleted: completedDays.includes(todayDay),
+          todayCompleted: completedDaysRef.current.includes(todayDay),
         });
         if (!(await sessionStillOwnsSave())) await dismissStreakCountdown();
         refreshLocalReadingReminders().catch(() => { });
@@ -293,6 +545,224 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       }
     });
   };
+
+  const currentDay = data?.day ?? null;
+  const readingCount = data?.readings.length ?? 0;
+  const readingBufferKey =
+    isFullReading && !loading && !error && currentDay !== null && readingCount > 0
+      ? `${currentDay}:${reloadKey}`
+      : null;
+
+  // Delay the progress circle and auto-complete after a reading day loads so
+  // scrolling down to check the length doesn't mark it completed right away.
+  useEffect(() => {
+    setAutoCompleteReadyKey(null);
+    if (!readingBufferKey) return;
+    const timer = window.setTimeout(() => {
+      setAutoCompleteReadyKey(readingBufferKey);
+    }, AUTO_COMPLETE_BUFFER_MS);
+    return () => window.clearTimeout(timer);
+  }, [readingBufferKey]);
+
+  const readingBufferReady = readingBufferKey !== null && autoCompleteReadyKey === readingBufferKey;
+
+  // Scroll to complete: watch a sentinel at the end of the displayed reading passages.
+  useEffect(() => {
+    if (!isFullReading || !readingBufferReady) return;
+    if (!user || progressLoadedFor !== user.id) return;
+    if (currentDay === null || loading || error || readingCount === 0) return;
+    if (completedDaysRef.current.includes(currentDay)) return;
+    const key = `${user.id}:${currentDay}`;
+    if (autoCompletedKeysRef.current.has(key)) return;
+
+    const sentinel = readingEndSentinelRef.current;
+    const readingContainer = readingContentRef.current;
+    if (!sentinel || !readingContainer || typeof IntersectionObserver === 'undefined') return;
+
+    let cancelled = false;
+    let observer: IntersectionObserver | null = null;
+    let resizeObserver: ResizeObserver | null = null;
+    let scrollEl: HTMLElement | null = null;
+    let scrollTarget: EventTarget = window;
+    let shortTimer: number | null = null;
+    let hasScrolledDown = false;
+    let isIntersectingNow = false;
+    let lastScrollTop = 0;
+    let downwardScrollAccum = 0;
+    let suppressShortTimerAfterFailure = false;
+    const SCROLL_DOWN_THRESHOLD_PX = 8;
+
+    const clearShortTimer = () => {
+      if (shortTimer !== null) {
+        window.clearTimeout(shortTimer);
+        shortTimer = null;
+      }
+    };
+
+    const isProgrammaticScroll = () => Date.now() < programmaticScrollUntilRef.current;
+
+    const clearProgrammaticScroll = () => {
+      programmaticScrollUntilRef.current = 0;
+    };
+
+    const onUserScrollIntentKey = (e: KeyboardEvent) => {
+      if (['ArrowDown', 'ArrowUp', 'PageDown', 'PageUp', 'Home', 'End', ' '].includes(e.key)) {
+        clearProgrammaticScroll();
+      }
+    };
+
+    const triggerComplete = () => {
+      clearShortTimer();
+      if (cancelled) return;
+      if (completedDaysRef.current.includes(currentDay)) return;
+      if (autoCompletedKeysRef.current.has(key)) return;
+      observer?.disconnect();
+      markDayCompleted(currentDay).then((succeeded) => {
+        if (cancelled || succeeded) return;
+        if (completedDaysRef.current.includes(currentDay) || autoCompletedKeysRef.current.has(key)) return;
+        // Re-arm observation so a subsequent scroll/revisit can retry without looping immediately.
+        hasScrolledDown = false;
+        downwardScrollAccum = 0;
+        isIntersectingNow = false;
+        suppressShortTimerAfterFailure = true;
+        observer?.observe(sentinel);
+      });
+    };
+
+    const getViewportBounds = (el: HTMLElement | null) => {
+      if (!el || el === document.documentElement || el === document.body) {
+        return { top: 0, bottom: window.innerHeight, height: window.innerHeight };
+      }
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, height: rect.height };
+    };
+
+    const getRootEl = () =>
+      scrollEl && scrollEl !== document.documentElement && scrollEl !== document.body
+        ? scrollEl
+        : null;
+
+    const isReadingFullyVisible = () => {
+      const viewport = getViewportBounds(getRootEl());
+      const readingRect = readingContainer.getBoundingClientRect();
+      const sentinelRect = sentinel.getBoundingClientRect();
+      const tolerance = 8;
+      return (
+        readingRect.height <= viewport.height + tolerance &&
+        readingRect.top >= viewport.top - tolerance &&
+        sentinelRect.bottom <= viewport.bottom + tolerance
+      );
+    };
+
+    const syncShortReadingTimer = () => {
+      if (hasScrolledDown || suppressShortTimerAfterFailure) return;
+      if (isIntersectingNow && isReadingFullyVisible()) {
+        if (shortTimer === null) {
+          shortTimer = window.setTimeout(triggerComplete, 2000);
+        }
+      } else {
+        clearShortTimer();
+      }
+    };
+
+    const onScroll = () => {
+      const rootEl = getRootEl();
+      const currentTop = Math.max(0, rootEl ? rootEl.scrollTop : window.scrollY);
+      const delta = currentTop - lastScrollTop;
+      lastScrollTop = currentTop;
+
+      if (isProgrammaticScroll()) {
+        syncShortReadingTimer();
+        return;
+      }
+
+      if (delta > 0) {
+        downwardScrollAccum += delta;
+        if (downwardScrollAccum >= SCROLL_DOWN_THRESHOLD_PX) {
+          hasScrolledDown = true;
+        }
+      } else if (delta < 0) {
+        downwardScrollAccum = Math.max(0, downwardScrollAccum + delta);
+      }
+
+      if (hasScrolledDown && isIntersectingNow) {
+        triggerComplete();
+      } else {
+        syncShortReadingTimer();
+      }
+    };
+
+    const onScrollEnd = () => {
+      if (isProgrammaticScroll()) {
+        clearProgrammaticScroll();
+      }
+      syncShortReadingTimer();
+    };
+
+    const setup = async () => {
+      const ionContent = readingTopRef.current?.closest('ion-content') as (HTMLElement & { getScrollElement?: () => Promise<HTMLElement> }) | null;
+      if (ionContent?.getScrollElement) {
+        try {
+          scrollEl = await ionContent.getScrollElement();
+        } catch {
+          scrollEl = null;
+        }
+      }
+      if (cancelled) return;
+
+      const rootEl = getRootEl();
+      scrollTarget = rootEl ?? window;
+      lastScrollTop = Math.max(0, rootEl ? rootEl.scrollTop : window.scrollY);
+
+      scrollTarget.addEventListener('scroll', onScroll, { passive: true });
+      scrollTarget.addEventListener('scrollend', onScrollEnd, { passive: true } as AddEventListenerOptions);
+      scrollTarget.addEventListener('wheel', clearProgrammaticScroll, { passive: true });
+      scrollTarget.addEventListener('touchstart', clearProgrammaticScroll, { passive: true });
+      scrollTarget.addEventListener('touchmove', clearProgrammaticScroll, { passive: true });
+      window.addEventListener('keydown', onUserScrollIntentKey);
+
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isIntersectingNow = entry.isIntersecting;
+          if (!isIntersectingNow) {
+            clearShortTimer();
+            return;
+          }
+          if (hasScrolledDown) {
+            triggerComplete();
+            return;
+          }
+          syncShortReadingTimer();
+        },
+        { root: rootEl, threshold: 0.1 }
+      );
+      observer.observe(sentinel);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => {
+          syncShortReadingTimer();
+        });
+        resizeObserver.observe(readingContainer);
+      }
+    };
+
+    setup();
+
+    return () => {
+      cancelled = true;
+      clearShortTimer();
+      observer?.disconnect();
+      resizeObserver?.disconnect();
+      scrollTarget.removeEventListener('scroll', onScroll);
+      scrollTarget.removeEventListener('scrollend', onScrollEnd);
+      scrollTarget.removeEventListener('wheel', clearProgrammaticScroll);
+      scrollTarget.removeEventListener('touchstart', clearProgrammaticScroll);
+      scrollTarget.removeEventListener('touchmove', clearProgrammaticScroll);
+      window.removeEventListener('keydown', onUserScrollIntentKey);
+    };
+  }, [isFullReading, readingBufferReady, user, progressLoadedFor, currentDay, loading, error, readingCount, lang, markDayCompleted]);
 
   const version = lang === 'ml' ? 'poc' : 'nrsvue';
   const ml = lang === 'ml';
@@ -337,7 +807,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   );
 
   // Only label times as device-local while this device actually schedules its own reminders.
-  // If local scheduling failed (or notifications aren't allowed), the server sends them in Eastern Time.
+  // Otherwise, the server sends them in the user's synced time zone (defaulting to Eastern Time).
   const [localReminderTimes, setLocalReminderTimes] = useState(false);
   useEffect(() => {
     let active = true;
@@ -351,6 +821,18 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     return () => { active = false; unsubscribe(); };
   }, [user?.id]);
 
+  const reminderTimeZoneLabel = useMemo(() => {
+    const tz = deviceTimeZone();
+    try {
+      const part = new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' })
+        .formatToParts(new Date())
+        .find(p => p.type === 'timeZoneName')?.value;
+      return part ? `${tz} (${part})` : tz;
+    } catch {
+      return tz;
+    }
+  }, []);
+
   const hourOptions = (value: number | null, onChange: (v: number | null) => void, label: string) => (
     <select
       aria-label={label}
@@ -360,7 +842,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       className="bg-gray-900 border border-gray-600 rounded-md px-3 py-2 text-gray-100 disabled:opacity-50"
     >
       {Array.from({ length: 24 }, (_, h) => (
-        <option key={h} value={h}>{formatHour(h)}{localReminderTimes ? '' : ' ET'}</option>
+        <option key={h} value={h}>{formatHour(h)}</option>
       ))}
       <option value="off">Off</option>
     </select>
@@ -535,7 +1017,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
   // Load the current day's episode into the native player once playback has been requested.
   useEffect(() => {
-    if (!nativePlaybackRequested || !useNativeAudio || !nativeTrackUrl || mediaDay === null) return;
+    if (!isFullReading || !nativePlaybackRequested || !useNativeAudio || !nativeTrackUrl || mediaDay === null) return;
     let cancelled = false;
     loadNativeAudio({
       url: nativeTrackUrl,
@@ -548,11 +1030,11 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       if (!cancelled) setUseNativeAudio(false);
     });
     return () => { cancelled = true; };
-  }, [nativePlaybackRequested, useNativeAudio, nativeTrackUrl, mediaDay, mediaTitle, nativeArtist]);
+  }, [isFullReading, nativePlaybackRequested, useNativeAudio, nativeTrackUrl, mediaDay, mediaTitle, nativeArtist]);
 
   // Keep the page in sync with the native player, including lock screen / notification controls.
   useEffect(() => {
-    if (!useNativeAudio) return;
+    if (!isFullReading || !useNativeAudio) return;
     setNativeAudioEvents({
       onReady: () => {
         getNativeAudioPosition().then(pos => { if (pos && pos.duration > 0) setDuration(pos.duration); });
@@ -564,11 +1046,11 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       },
     });
     return () => { setNativeAudioEvents({}); };
-  }, [useNativeAudio]);
+  }, [isFullReading, useNativeAudio]);
 
   // The native player has no timeupdate event, so poll its position while it is loaded.
   useEffect(() => {
-    if (!useNativeAudio || !nativeTrackUrl) return;
+    if (!isFullReading || !useNativeAudio || !nativeTrackUrl) return;
     let stopped = false;
     const tick = async () => {
       const pos = await getNativeAudioPosition();
@@ -582,12 +1064,30 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     tick();
     const id = window.setInterval(tick, isPlaying ? 500 : 1500);
     return () => { stopped = true; window.clearInterval(id); };
-  }, [useNativeAudio, nativeTrackUrl, isPlaying]);
+  }, [isFullReading, useNativeAudio, nativeTrackUrl, isPlaying]);
 
   // Stop native playback when leaving the Bible in a Year page.
   useEffect(() => () => {
     if (useNativeAudioRef.current) releaseNativeAudio().catch(() => { });
   }, []);
+
+  // Reset calendar expansion and stop audio when switching between overview and full reading views.
+  useEffect(() => {
+    if (prevIsFullReadingRef.current === isFullReading) return;
+    prevIsFullReadingRef.current = isFullReading;
+    if (!isFullReading) {
+      pendingMidnightRolloverRef.current = false;
+      setShowGrid(true);
+      setIsPlaying(false);
+      setHasStartedAudio(false);
+      setPausedFromFloating(false);
+      setIsFloatingDismissed(false);
+      setNativePlaybackRequested(false);
+      if (useNativeAudioRef.current) releaseNativeAudio().catch(() => { });
+    } else {
+      setShowGrid(false);
+    }
+  }, [isFullReading]);
 
   const toggleFloatingPlay = () => {
     if (useNativeAudioRef.current) {
@@ -651,65 +1151,202 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     setCurrentTime(seconds);
   };
 
+  const excerpt = getReadingExcerpt(data, lang);
+  const readFullLabel = data && data.day !== data.today_day
+    ? `Read Day ${data.day} Full Reading`
+    : "Read Today's Full Reading";
+
+  const languageToggle = (
+    <div className="selah-segmented flex bg-gray-900 border border-gray-600 rounded-lg p-0.5 shrink-0" role="group" aria-label="Language">
+      {(['en', 'ml'] as Lang[]).map(l => (
+        <button
+          key={l}
+          type="button"
+          onClick={() => chooseLang(l)}
+          aria-pressed={lang === l}
+          lang={l}
+          className={`selah-segmented-btn px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${lang === l ? 'selah-segmented-active bg-yellow-500 text-gray-900' : 'text-gray-300 hover:text-white'}`}
+        >
+          {l === 'en' ? 'English' : 'മലയാളം'}
+        </button>
+      ))}
+    </div>
+  );
+
+  const selectedVerses = useMemo(() => Array.from(selectedVersesMap.values()), [selectedVersesMap]);
+  const selectedVerseKeys = useMemo(() => new Set(selectedVersesMap.keys()), [selectedVersesMap]);
+
+  const clearVerseSelection = useCallback(() => {
+    setSelectedVersesMap(new Map());
+  }, []);
+
+  // Clear temporary selection when switching day, language, or view.
+  useEffect(() => {
+    clearVerseSelection();
+  }, [currentDay, lang, isFullReading, clearVerseSelection]);
+
+  // Support deep links from Saved Verses (/bible-in-a-year/:day?lang=xx#v-book-ch-verse).
+  useEffect(() => {
+    if (!isFullReading || !data || loading || error) return;
+    const urlLang = langFromLocation(locationPath);
+    if (urlLang && lang !== urlLang) return;
+    const { hash } = readLocationParts(locationPath);
+    if (!hash || !hash.startsWith('#v-')) return;
+    const anchorId = hash.slice(1);
+    let flashTimer: number | null = null;
+    const scrollTimer = window.setTimeout(() => {
+      const target = document.getElementById(anchorId);
+      if (target) {
+        markProgrammaticScroll(1000);
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setFlashAnchorId(anchorId);
+        flashTimer = window.setTimeout(() => setFlashAnchorId(null), 1700);
+      }
+    }, 150);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      if (flashTimer !== null) window.clearTimeout(flashTimer);
+    };
+  }, [isFullReading, data?.day, loading, error, locationPath, lang, markProgrammaticScroll]);
+
+  const handleToggleVerse = useCallback((verse: SelectedVerse) => {
+    const key = makeVerseSelectionKey(verse.bookId, verse.chapter, verse.verse);
+    setSelectedVersesMap(prev => {
+      const next = new Map(prev);
+      if (next.has(key)) next.delete(key);
+      else next.set(key, verse);
+      return next;
+    });
+  }, []);
+
+  const bookmarkedCheck = useCallback(
+    (bookId: string, chapter: number, verse: number) =>
+      data ? isVerseBookmarked(bookmarks, data.day, lang, bookId, chapter, verse) : false,
+    [bookmarks, data, lang]
+  );
+
+  const selectionPayloads = useMemo(
+    () => buildBookmarkPayloadsFromSelection(selectedVerses),
+    [selectedVerses]
+  );
+
+  const matchingBookmarks = useMemo(() => {
+    if (selectionPayloads.length === 0) return [];
+    return selectionPayloads.map(payload => findCoveringBookmark(bookmarks, payload));
+  }, [selectionPayloads, bookmarks]);
+
+  const isSelectionAllSaved = selectionPayloads.length > 0 && matchingBookmarks.every(Boolean);
+
+  const handleCopySelectedVerses = useCallback(async () => {
+    const formatted = formatVerseCopyText(selectedVerses);
+    if (!formatted) return;
+    const ok = await copyTextToClipboard(formatted);
+    if (ok) {
+      toast.success(selectedVerses.length === 1 ? 'Verse copied' : `${selectedVerses.length} verses copied`);
+    } else {
+      toast.error('Could not copy verse');
+    }
+  }, [selectedVerses]);
+
+  const handleToggleSaveSelectedVerses = useCallback(async () => {
+    if (selectionPayloads.length === 0 || savingVerse) return;
+    setSavingVerse(true);
+    try {
+      if (isSelectionAllSaved) {
+        const uniqueToRemove = Array.from(
+          new Map(
+            matchingBookmarks
+              .filter((b): b is NonNullable<typeof b> => b !== null)
+              .map(b => [String(b.id), b])
+          ).values()
+        );
+        for (const existing of uniqueToRemove) {
+          await removeBookmark(existing.id);
+        }
+        toast.success(
+          uniqueToRemove.length === 1
+            ? `Removed ${uniqueToRemove[0].reference}`
+            : 'Removed saved verses'
+        );
+      } else {
+        for (let i = 0; i < selectionPayloads.length; i++) {
+          if (!matchingBookmarks[i]) {
+            await saveBookmark(selectionPayloads[i]);
+          }
+        }
+        toast.success(
+          selectionPayloads.length === 1
+            ? `Saved ${selectionPayloads[0].reference}`
+            : `Saved ${selectionPayloads.length} passages`
+        );
+      }
+      clearVerseSelection();
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('too long')) {
+        toast.error(err.message);
+      } else {
+        toast.error('Could not update saved verses');
+      }
+    } finally {
+      setSavingVerse(false);
+    }
+  }, [selectionPayloads, savingVerse, isSelectionAllSaved, matchingBookmarks, removeBookmark, saveBookmark, clearVerseSelection]);
+
+  const readingHeaderControls = (
+    <div className="flex items-center gap-2 shrink-0">
+      <ReadingDisplayControls />
+      {languageToggle}
+    </div>
+  );
+
   return (
-    <div ref={readingTopRef} className={`max-w-4xl mx-auto text-left space-y-5 ${showFloatingAudio ? (isFloatingDismissed ? 'pb-20' : 'pb-44') : ''}`}>
-      <button onClick={() => navigate('/')} className="text-gray-400 hover:text-yellow-400 text-sm">← Back to Home</button>
+    <div ref={readingTopRef} className={`max-w-4xl mx-auto text-left space-y-5 ${isFullReading && (showFloatingAudio || selectedVerses.length > 0) ? (isFloatingDismissed && selectedVerses.length === 0 ? 'pb-20' : 'pb-48') : ''}`}>
+      {isFullReading ? (
+        <>
+          <button onClick={() => navigate('/')} className="text-gray-400 hover:text-yellow-400 text-sm">← Back to Readings</button>
 
-      {guestBanner}
+          {guestBanner}
 
-      <section className="selah-card bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700" aria-label="Bible in a Year reading">
-        <div className="p-5 sm:p-6 border-b border-gray-700">
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div className="min-w-0">
-              <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
-              <h1 lang={lang} className={`font-bold text-white mt-2 ${ml ? 'text-2xl leading-relaxed' : 'text-3xl'}`}>
-                {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
-              </h1>
-            </div>
-            <div className="selah-segmented flex bg-gray-900 border border-gray-600 rounded-lg p-0.5 shrink-0" role="group" aria-label="Language">
-              {(['en', 'ml'] as Lang[]).map(l => (
-                <button
-                  key={l}
-                  type="button"
-                  onClick={() => chooseLang(l)}
-                  aria-pressed={lang === l}
-                  lang={l}
-                  className={`selah-segmented-btn px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${lang === l ? 'selah-segmented-active bg-yellow-500 text-gray-900' : 'text-gray-300 hover:text-white'}`}
-                >
-                  {l === 'en' ? 'English' : 'മലയാളം'}
-                </button>
-              ))}
-            </div>
-          </div>
+          <section className="selah-card bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700" aria-label="Bible in a Year reading">
+            <div className="p-5 sm:p-6 border-b border-gray-700">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold min-w-0">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
+                  {readingHeaderControls}
+                </div>
+                <h1 lang={lang} className={`font-bold text-white ${ml ? 'text-2xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
+                  {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
+                </h1>
+              </div>
 
-          {data && (
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <span lang={lang} className="selah-chip bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
-                {UI.dayOf[lang](data.day, data.total_days)}
-              </span>
-              <span lang={lang} className="text-gray-300 text-sm">{formatDate(data.date, lang)}</span>
-              {data.day === data.today_day && (
-                <span lang={lang} className="text-xs text-yellow-300 font-semibold">{UI.today[lang]}</span>
+              {data && (
+                <div className="mt-3 flex flex-wrap items-center gap-2">
+                  <span lang={lang} className="selah-chip bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
+                    {UI.dayOf[lang](data.day, data.total_days)}
+                  </span>
+                  <span lang={lang} className="text-gray-300 text-sm">{formatDate(data.date, lang)}</span>
+                  {data.day === data.today_day && (
+                    <span lang={lang} className="text-xs text-yellow-300 font-semibold">{UI.today[lang]}</span>
+                  )}
+                  {data.period && (
+                    <span
+                      lang={lang}
+                      className={`text-sm font-semibold px-2.5 py-1 rounded-full border border-white/20 ${ml ? 'leading-relaxed' : ''}`}
+                      style={{ backgroundColor: data.period.color, color: data.period.text_color }}
+                    >
+                      {data.period.name[lang]}
+                    </span>
+                  )}
+                  {data.is_preview && data.day === 1 && (
+                    <span lang={lang} className="text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-md bg-yellow-500/15 text-yellow-300 border border-yellow-500/40">
+                      {UI.preview[lang]}
+                    </span>
+                  )}
+                </div>
               )}
-              {data.period && (
-                <span
-                  lang={lang}
-                  className={`text-sm font-semibold px-2.5 py-1 rounded-full border border-white/20 ${ml ? 'leading-relaxed' : ''}`}
-                  style={{ backgroundColor: data.period.color, color: data.period.text_color }}
-                >
-                  {data.period.name[lang]}
-                </span>
-              )}
-              {data.is_preview && data.day === 1 && (
-                <span lang={lang} className="text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-md bg-yellow-500/15 text-yellow-300 border border-yellow-500/40">
-                  {UI.preview[lang]}
-                </span>
-              )}
-            </div>
-          )}
 
-          {data && user && <div className="mt-4">{completionButton()}</div>}
-        </div>
+              {data && user && <div className="mt-4">{completionButton()}</div>}
+            </div>
 
       {data && !error && data.media && (lang === 'ml' ? data.media.ml : data.media.en) && (
         <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
@@ -756,12 +1393,6 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               >
                 Watch on YouTube
               </a>
-              <p className="text-xs text-gray-400">
-                <a href={data.media.en.episodeUrl} target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400 underline-offset-2 hover:underline">
-                  The Bible in a Year (with Fr. Mike Schmitz)
-                </a>
-                {' · Ascension'}
-              </p>
             </div>
           )}
 
@@ -816,19 +1447,12 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               >
                 Open on YouTube
               </a>
-              <p lang="ml" className="text-xs text-gray-400 leading-relaxed">
-                <a href={data.media.ml.episodeUrl} target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400">
-                  The Bible in a Year – Malayalam (Fr. Daniel Poovannathil)
-                </a>
-                {' · '}
-                <a href="https://www.biyindia.com" target="_blank" rel="noopener noreferrer" className="hover:text-yellow-400">BIY India</a>
-              </p>
             </div>
           )}
         </section>
       )}
 
-        <div className="divide-y divide-gray-700">
+        <div ref={readingContentRef} className="divide-y divide-gray-700">
           {loading && !data && (
             <div className="p-6 text-center">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-yellow-400 mx-auto"></div>
@@ -854,10 +1478,24 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                 >
                   {reading.label[lang]}
                 </h2>
-                {passage && <PassageView passage={passage} lang={lang} />}
+                {passage && (
+                  <PassageView
+                    passage={passage}
+                    lang={lang}
+                    dayNumber={data.day}
+                    bookId={reading.book_id}
+                    selectedKeys={selectedVerseKeys}
+                    bookmarkedCheck={bookmarkedCheck}
+                    flashAnchorId={flashAnchorId}
+                    onToggleVerse={handleToggleVerse}
+                  />
+                )}
               </div>
             );
           })}
+          {data && !error && data.readings.length > 0 && (
+            <div ref={readingEndSentinelRef} aria-hidden="true" className="h-1 w-full !border-t-0" />
+          )}
         </div>
 
         {data && (
@@ -892,6 +1530,109 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           </div>
         )}
       </section>
+        </>
+      ) : (
+        <>
+          <BibleReadingAnnouncement lang={lang} />
+
+          <section id="daily-reading" className="selah-card bg-gray-800 rounded-lg shadow-lg overflow-hidden border border-gray-700 text-left" aria-label="Bible in a Year daily reading">
+            <div className="p-4 sm:p-6">
+              <div className="space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold min-w-0">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
+                  {readingHeaderControls}
+                </div>
+                <h1 lang={lang} className={`font-bold text-white ${ml ? 'text-xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
+                  {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
+                </h1>
+              </div>
+
+              {loading && !data && (
+                <div className="py-6 text-center">
+                  <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-yellow-400 mx-auto"></div>
+                </div>
+              )}
+              {error && !loading && (
+                <div className="py-4 text-center">
+                  <p lang={lang} className="text-red-400 mb-3">{UI.error[lang]}</p>
+                  <button onClick={() => setReloadKey(k => k + 1)} className="selah-btn-primary bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-2 px-5 rounded-lg">
+                    {UI.retry[lang]}
+                  </button>
+                </div>
+              )}
+
+              {data && !error && (
+                <>
+                  <div className="mt-3 flex flex-wrap items-center gap-2">
+                    <span lang={lang} className="selah-chip bg-gray-700 text-white text-sm font-semibold px-2.5 py-1 rounded-md">
+                      {UI.dayOf[lang](data.day, data.total_days)}
+                    </span>
+                    <span lang={lang} className="text-gray-300 text-sm">{formatDate(data.date, lang)}</span>
+                    {data.day === data.today_day && (
+                      <span lang={lang} className="text-xs text-yellow-300 font-semibold">{UI.today[lang]}</span>
+                    )}
+                    {data.period && (
+                      <span
+                        lang={lang}
+                        className={`text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-full border border-white/20 ${ml ? 'leading-relaxed' : ''}`}
+                        style={{ backgroundColor: data.period.color, color: data.period.text_color }}
+                      >
+                        {data.period.name[lang]}
+                      </span>
+                    )}
+                    {data.is_preview && data.day === 1 && (
+                      <span lang={lang} className="text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-md bg-yellow-500/15 text-yellow-300 border border-yellow-500/40">
+                        {UI.preview[lang]}
+                      </span>
+                    )}
+                    {user && currentDayDone && (
+                      <span className="inline-flex items-center gap-1 bg-green-600/20 text-green-300 border border-green-600/40 text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-full">
+                        ✓ Completed
+                      </span>
+                    )}
+                  </div>
+
+                  <ul className="mt-3 space-y-1">
+                    {data.readings.map((reading, i) => (
+                      <li key={i} lang={lang} className={`text-gray-100 ${reading.is_narrative ? 'font-semibold' : ''} ${reading.is_connected_psalm ? 'italic' : ''} ${ml ? 'leading-relaxed' : ''}`}>
+                        {reading.label[lang]}
+                      </li>
+                    ))}
+                  </ul>
+
+                  {excerpt && (
+                    <p lang={lang} className="selah-reading-excerpt mt-3 text-gray-300/90 italic line-clamp-4">
+                      “{excerpt}”
+                    </p>
+                  )}
+
+                  <div className="mt-4 flex flex-wrap items-center gap-3">
+                    <button
+                      type="button"
+                      onClick={openFullReading}
+                      className="selah-btn-primary w-full sm:w-auto bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-2.5 px-5 rounded-lg transition-colors"
+                    >
+                      {readFullLabel}
+                    </button>
+                    {data.day !== data.today_day && (
+                      <button
+                        type="button"
+                        onClick={() => setDay(null)}
+                        lang={lang}
+                        className="text-sm font-medium text-yellow-400 hover:underline"
+                      >
+                        {UI.backToToday[lang]}
+                      </button>
+                    )}
+                  </div>
+                </>
+              )}
+            </div>
+          </section>
+
+          {guestBanner}
+        </>
+      )}
 
       {/* Day selector: available to everyone */}
       <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6">
@@ -903,13 +1644,56 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         </div>
 
         {user && (
-          <div className="mt-3">
-            <div className="flex justify-between text-sm text-gray-300 mb-1">
-              <span>{completedDays.length} / {totalDays} days completed</span>
-              <span>{pct}%</span>
+          <div className="mt-3 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`selah-chip inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold ${
+                  currentStreak > 0
+                    ? streakActiveToday
+                      ? 'border-orange-500/50 bg-orange-500/15 text-orange-300'
+                      : 'border-yellow-500/40 bg-yellow-500/10 text-yellow-200'
+                    : 'border-gray-600 bg-gray-900/60 text-gray-300'
+                }`}
+                aria-label={`${currentStreak} day reading streak`}
+              >
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className={`shrink-0 ${
+                    currentStreak > 0
+                      ? streakActiveToday
+                        ? 'text-orange-400'
+                        : 'text-yellow-300'
+                      : 'text-gray-400'
+                  }`}
+                  aria-hidden="true"
+                >
+                  <path d="M13.5 2.1c.3-.3.8-.1.8.3.2 2.2 1.2 3.8 2.8 5.4 1.7 1.7 2.9 3.6 2.9 6.2 0 4.4-3.6 8-8 8s-8-3.6-8-8c0-2.1.8-4.1 2.2-5.6.3-.3.8-.1.9.3.1.9.4 1.6.9 2.2-.1-2.9 1.5-5.8 5.5-8.8Zm-1.4 11.4c-.9.8-1.6 1.8-1.6 3 0 1.4 1.1 2.5 2.5 2.5 1.3 0 2.4-1.1 2.4-2.5 0-1.1-.6-2-1.5-2.8-.5-.4-1.3-.5-1.8-.2Z" />
+                </svg>
+                <span>{currentStreak} day streak</span>
+              </span>
+              <span className="selah-chip inline-flex items-center gap-1.5 rounded-full border border-gray-600 bg-gray-900/60 px-3 py-1 text-xs font-semibold text-gray-300">
+                <span>Longest: {longestStreak} {longestStreak === 1 ? 'day' : 'days'}</span>
+              </span>
+              {data?.is_preview ? (
+                <span className="text-xs text-gray-400">Streaks start Jan 1, 2027</span>
+              ) : (
+                currentStreak > 0 && !streakActiveToday && (
+                  <span className="text-xs text-yellow-300/90">Read today to keep it going</span>
+                )
+              )}
             </div>
-            <div className="w-full h-3 bg-gray-700 rounded-full overflow-hidden">
-              <div className="h-full bg-green-500 transition-all" style={{ width: `${pct}%` }} />
+            <div>
+              <div className="flex justify-between text-sm text-gray-300 mb-1">
+                <span>{completedDays.length} / {totalDays} days completed</span>
+                <span>{pct}%</span>
+              </div>
+              <div className="w-full h-3 bg-gray-700 rounded-full overflow-hidden">
+                <div className="h-full bg-green-500 transition-all" style={{ width: `${pct}%` }} />
+              </div>
             </div>
           </div>
         )}
@@ -965,14 +1749,51 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               <p className="text-xs text-gray-400 mt-1">Only sent if today's reading isn't marked done yet.</p>
             </div>
           </div>
-          <p className="text-xs text-gray-500 mt-3">{localReminderTimes ? "Times are in your device's local time." : 'Times are Eastern Time.'} Defaults are 5:00 AM and 7:00 PM. Choose "Off" to skip a reminder.</p>
+          <p className="text-xs text-gray-500 mt-3">{localReminderTimes ? "Times are in your device's local time." : `Times are in your local time (${reminderTimeZoneLabel}).`} Defaults are 5:00 AM and 7:00 PM. Choose "Off" to skip a reminder.</p>
           {prefsStatus && <p className={`text-sm mt-2 ${prefsStatus === 'Saved' ? 'text-green-400' : 'text-red-400'}`}>{prefsStatus}</p>}
         </section>
       )}
 
+      <AttributionFooter
+        enEpisodeUrl={isFullReading && !error ? data?.media?.en?.episodeUrl : undefined}
+        mlEpisodeUrl={isFullReading && !error ? data?.media?.ml?.episodeUrl : undefined}
+      />
+
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
 
-      {showFloatingAudio && data && (
+      {readingBufferReady && data && selectedVerses.length === 0 && (
+        <ReadingProgressCircle
+          contentRef={readingContentRef}
+          scrollAnchorRef={readingTopRef}
+          day={data.day}
+          completed={currentDayDone}
+          celebrationKey={celebration.key}
+          celebrationDay={celebration.day}
+          audioBarVisible={showFloatingAudio}
+          audioBarDismissed={isFloatingDismissed}
+          contentKey={`${data.day}-${lang}-${readingCount}-${fontSizeStep}`}
+          onScrollToTop={() => {
+            const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            markProgrammaticScroll(reduced ? 250 : 1200);
+            readingTopRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+          }}
+        />
+      )}
+
+      {isFullReading && selectedVerses.length > 0 && (
+        <VerseActionBar
+          selectedVerses={selectedVerses}
+          isAllSaved={isSelectionAllSaved}
+          saving={savingVerse}
+          audioBarVisible={showFloatingAudio}
+          audioBarDismissed={isFloatingDismissed}
+          onCopy={handleCopySelectedVerses}
+          onToggleSave={handleToggleSaveSelectedVerses}
+          onClear={clearVerseSelection}
+        />
+      )}
+
+      {isFullReading && showFloatingAudio && data && (
         <FloatingAudioControls
           day={data.day}
           languageLabel={lang === 'ml' ? 'Malayalam' : 'English'}

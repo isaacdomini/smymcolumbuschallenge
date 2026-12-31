@@ -370,7 +370,170 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
    ON CONFLICT (key) DO NOTHING`,
 
   // When a device's local reading reminder schedule runs out (replaces the 28-days-since-sync check)
-  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS local_reminders_until TIMESTAMPTZ`
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS local_reminders_until TIMESTAMPTZ`,
+
+  // Exact UTC instant for new Bible in a Year completions (existing rows stay NULL and fall back to completed_at)
+  `ALTER TABLE bible_reading_completions ADD COLUMN IF NOT EXISTS completed_at_tz TIMESTAMPTZ`,
+
+  // User's last reported IANA device time zone for local reading reminders and streaks
+  `ALTER TABLE user_reading_preferences ADD COLUMN IF NOT EXISTS time_zone TEXT`,
+
+  // Track Bible in a Year completions per yearly cycle so prior-year rows don't block new cycles
+  `ALTER TABLE bible_reading_completions ADD COLUMN IF NOT EXISTS cycle_year INTEGER`,
+
+  // Backfill cycle_year from completed_at_tz (falling back to completed_at in DB session TZ)
+  // converted into user_reading_preferences.time_zone (falling back to America/New_York).
+  // Dates before the 2027-01-01 plan start are assigned to the 2027 cycle.
+  `WITH resolved_tz AS (
+    SELECT p.user_id, tz.name AS time_zone
+    FROM user_reading_preferences p
+    JOIN pg_timezone_names tz ON tz.name = btrim(p.time_zone)
+  )
+  UPDATE bible_reading_completions c
+  SET cycle_year = GREATEST(
+    2027,
+    COALESCE(
+      EXTRACT(YEAR FROM (
+        COALESCE(c.completed_at_tz, c.completed_at AT TIME ZONE current_setting('TimeZone'))
+        AT TIME ZONE COALESCE(target.time_zone, 'America/New_York')
+      ))::INTEGER,
+      2027
+    )
+  )
+  FROM (
+    SELECT c2.ctid, r.time_zone
+    FROM bible_reading_completions c2
+    LEFT JOIN resolved_tz r ON r.user_id = c2.user_id
+    WHERE c2.cycle_year IS NULL
+  ) target
+  WHERE c.ctid = target.ctid
+    AND c.cycle_year IS NULL`,
+
+  // Enforce NOT NULL on cycle_year (guarded so reruns are no-ops)
+  `DO $$ BEGIN
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = 'bible_reading_completions'
+        AND column_name = 'cycle_year'
+        AND is_nullable = 'YES'
+    ) THEN
+      ALTER TABLE bible_reading_completions ALTER COLUMN cycle_year SET NOT NULL;
+    END IF;
+  END $$`,
+
+  // Enforce minimum valid cycle year (guarded so reruns are no-ops)
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = current_schema()
+        AND t.relname = 'bible_reading_completions'
+        AND c.conname = 'bible_reading_completions_cycle_year_check'
+    ) THEN
+      ALTER TABLE bible_reading_completions
+        ADD CONSTRAINT bible_reading_completions_cycle_year_check
+        CHECK (cycle_year >= 2027);
+    END IF;
+  END $$`,
+
+  // Make (user_id, day_number, cycle_year) the primary key (replacing the old
+  // (user_id, day_number) PK on prod and dropping the redundant unique constraint on beta)
+  `DO $$
+  DECLARE
+    old_pk_name text;
+    redundant_uq record;
+  BEGIN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = current_schema()
+        AND t.relname = 'bible_reading_completions'
+        AND c.contype = 'p'
+        AND (
+          SELECT array_agg(a.attname::text ORDER BY k.ord)
+          FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+        ) = ARRAY['user_id', 'day_number', 'cycle_year']
+    ) THEN
+      SELECT c.conname INTO old_pk_name
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = current_schema()
+        AND t.relname = 'bible_reading_completions'
+        AND c.contype = 'p'
+        AND (
+          SELECT array_agg(a.attname::text ORDER BY k.ord)
+          FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+        ) = ARRAY['user_id', 'day_number']
+      LIMIT 1;
+
+      IF old_pk_name IS NOT NULL THEN
+        EXECUTE format(
+          'ALTER TABLE %I.%I DROP CONSTRAINT %I',
+          current_schema(),
+          'bible_reading_completions',
+          old_pk_name
+        );
+      END IF;
+
+      EXECUTE format(
+        'ALTER TABLE %I.%I ADD CONSTRAINT %I PRIMARY KEY (user_id, day_number, cycle_year)',
+        current_schema(),
+        'bible_reading_completions',
+        'bible_reading_completions_pkey'
+      );
+    END IF;
+
+    -- Now that the PK covers (user_id, day_number, cycle_year), drop any redundant UNIQUE constraint on it
+    FOR redundant_uq IN
+      SELECT c.conname
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = current_schema()
+        AND t.relname = 'bible_reading_completions'
+        AND c.contype = 'u'
+        AND (
+          SELECT array_agg(a.attname::text ORDER BY k.ord)
+          FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+        ) = ARRAY['user_id', 'day_number', 'cycle_year']
+    LOOP
+      EXECUTE format(
+        'ALTER TABLE %I.%I DROP CONSTRAINT %I',
+        current_schema(),
+        'bible_reading_completions',
+        redundant_uq.conname
+      );
+    END LOOP;
+  END $$`,
+
+  // Saved / bookmarked verses for logged-in users (guests keep theirs in localStorage)
+  `CREATE TABLE IF NOT EXISTS saved_verses (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 365),
+    lang VARCHAR(5) NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ml')),
+    book_id VARCHAR(64) NOT NULL,
+    book_name VARCHAR(120) NOT NULL,
+    chapter INTEGER NOT NULL CHECK (chapter >= 1),
+    verse_start INTEGER NOT NULL CHECK (verse_start >= 1),
+    verse_end INTEGER NOT NULL CHECK (verse_end >= verse_start),
+    reference VARCHAR(200) NOT NULL,
+    text TEXT NOT NULL,
+    highlight_color VARCHAR(20) NOT NULL DEFAULT 'amber',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, day_number, lang, book_id, chapter, verse_start, verse_end)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_created ON saved_verses (user_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_day ON saved_verses (user_id, day_number)`
 ];
 
 async function runMigrations() {

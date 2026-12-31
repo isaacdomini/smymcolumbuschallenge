@@ -1,5 +1,11 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { apiFetch } from '../../services/api';
+import {
+  SelectedVerse,
+  isTextSelectionActive,
+  makeVerseAnchorId,
+  makeVerseSelectionKey,
+} from '../../utils/verses';
 
 export type Lang = 'en' | 'ml';
 
@@ -111,11 +117,33 @@ const VerseText: React.FC<{ text: string }> = ({ text }) => {
   );
 };
 
-export const PassageView: React.FC<{ passage: Passage; lang: Lang }> = ({ passage, lang }) => {
+interface PassageViewProps {
+  passage: Passage;
+  lang: Lang;
+  dayNumber?: number;
+  bookId?: string;
+  selectedKeys?: Set<string>;
+  bookmarkedCheck?: (bookId: string, chapter: number, verse: number) => boolean;
+  flashAnchorId?: string | null;
+  onToggleVerse?: (verse: SelectedVerse) => void;
+}
+
+export const PassageView: React.FC<PassageViewProps> = ({
+  passage,
+  lang,
+  dayNumber,
+  bookId,
+  selectedKeys,
+  bookmarkedCheck,
+  flashAnchorId,
+  onToggleVerse,
+}) => {
   const ml = lang === 'ml';
   const showChapterHeadings = passage.chapters.length > 1;
+  const interactive = !!onToggleVerse && dayNumber !== undefined && !!bookId;
+
   return (
-    <div lang={lang} className={ml ? 'text-[1.1rem] leading-[2.05]' : 'text-[1.05rem] leading-relaxed'}>
+    <div lang={lang} className={`selah-reading-text ${ml ? 'is-ml' : ''}`}>
       {passage.chapters.map((ch, ci) => (
         <div key={`${ch.chapter}-${ci}`} className={ci > 0 ? 'mt-5' : ''}>
           {showChapterHeadings && (
@@ -124,17 +152,78 @@ export const PassageView: React.FC<{ passage: Passage; lang: Lang }> = ({ passag
             </h4>
           )}
           <div className="space-y-1.5">
-            {ch.verses.map((v, vi) => (
-              <React.Fragment key={`${v.verse}-${vi}`}>
-                {v.headings?.map((h, hi) => (
-                  <h5 key={hi} className="text-yellow-300 font-semibold pt-3 pb-1 text-[1.05em]">{h}</h5>
-                ))}
-                <p className="text-gray-200">
-                  <sup className="text-yellow-500 font-bold mr-1.5 text-[0.75em]">{v.verse}</sup>
-                  <VerseText text={v.text} />
-                </p>
-              </React.Fragment>
-            ))}
+            {ch.verses.map((v, vi) => {
+              const key = bookId ? makeVerseSelectionKey(bookId, ch.chapter, v.verse) : '';
+              const isSelected = interactive && !!selectedKeys?.has(key);
+              const isBookmarked = interactive && !!bookmarkedCheck?.(bookId!, ch.chapter, v.verse);
+              const anchorId = bookId ? makeVerseAnchorId(bookId, ch.chapter, v.verse) : undefined;
+              const isFlash = !!anchorId && flashAnchorId === anchorId;
+
+              const handleClick = () => {
+                if (!interactive) return;
+                // Preserve native drag/long-press text selection so copy from OS menu always works.
+                if (isTextSelectionActive()) return;
+                onToggleVerse!({
+                  dayNumber: dayNumber!,
+                  lang,
+                  bookId: bookId!,
+                  bookName: passage.book_name,
+                  chapter: ch.chapter,
+                  verse: v.verse,
+                  text: v.text,
+                });
+              };
+
+              const handleKeyDown = (e: React.KeyboardEvent<HTMLParagraphElement>) => {
+                if (!interactive) return;
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onToggleVerse!({
+                    dayNumber: dayNumber!,
+                    lang,
+                    bookId: bookId!,
+                    bookName: passage.book_name,
+                    chapter: ch.chapter,
+                    verse: v.verse,
+                    text: v.text,
+                  });
+                }
+              };
+
+              return (
+                <React.Fragment key={`${v.verse}-${vi}`}>
+                  {v.headings?.map((h, hi) => (
+                    <h5 key={hi} className="text-yellow-300 font-semibold pt-3 pb-1 text-[1.05em]">{h}</h5>
+                  ))}
+                  <p
+                    id={anchorId}
+                    role={interactive ? 'button' : undefined}
+                    onClick={interactive ? handleClick : undefined}
+                    onKeyDown={interactive ? handleKeyDown : undefined}
+                    tabIndex={interactive ? 0 : undefined}
+                    aria-pressed={interactive ? isSelected : undefined}
+                    className={`select-text text-gray-200 ${interactive ? 'selah-verse' : ''} ${isBookmarked ? 'is-bookmarked' : ''} ${isSelected ? 'is-selected' : ''} ${isFlash ? 'is-flash' : ''}`}
+                  >
+                    <sup className="relative -top-[0.28em] text-yellow-500 font-bold mr-1.5 text-[0.68em] inline-flex items-center gap-0.5 leading-none">
+                      <span>{v.verse}</span>
+                      {isBookmarked && (
+                        <svg
+                          width="10"
+                          height="10"
+                          viewBox="0 0 24 24"
+                          fill="currentColor"
+                          aria-label="Saved verse"
+                          className="inline text-yellow-500"
+                        >
+                          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                        </svg>
+                      )}
+                    </sup>
+                    <VerseText text={v.text} />
+                  </p>
+                </React.Fragment>
+              );
+            })}
           </div>
         </div>
       ))}

@@ -77,8 +77,8 @@ const LongTextPage: React.FC<LongTextPageProps> = ({ navigate }) => {
         }
       }
 
-      // 4. Default: Redirect home if nothing worked
-      navigate('/');
+      // 4. Default: Redirect to challenges if nothing worked
+      navigate('/challenges');
     };
 
     loadContent();
@@ -140,7 +140,7 @@ const LongTextPage: React.FC<LongTextPageProps> = ({ navigate }) => {
     <div className="container mx-auto p-4 md:p-6 pb-safe-bottom min-h-screen">
       <header className="mb-6 flex justify-between items-center bg-gray-800 p-4 rounded-lg shadow-lg">
         <button
-          onClick={() => navigate('/')}
+          onClick={() => navigate('/challenges')}
           className="flex items-center text-gray-300 hover:text-white transition-colors"
         >
           <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">

@@ -6,6 +6,7 @@ import { apiFetch } from '../services/api';
 import { getDeviceId, rememberPushTarget, getPushAuthHeaders, enqueueDeviceWrite, getPushSessionEpoch } from './pushDevice';
 import { storage } from '../utils/storage';
 import { getStoredLocalRemindersFlag, getStoredLocalRemindersUntil, refreshLocalReadingReminders } from '../services/localReadingReminders';
+import { resolveNotificationPath } from '../utils/notificationRoutes';
 
 const VITE_API_URL = import.meta.env.VITE_API_URL || '/api';
 
@@ -67,8 +68,11 @@ async function postSubscription(payload: Record<string, unknown>, userId: string
 // They are registered once and never removed on unmount, so closing one component can't
 // break another component's token refresh or notification-tap handling.
 type NativeTokenHandler = (token: string) => void;
+type NativePushNavigate = (path: string) => void;
 const nativeTokenHandlers = new Set<NativeTokenHandler>();
 let nativeListenersPromise: Promise<unknown> | null = null;
+let nativePushNavigate: NativePushNavigate | null = null;
+let pendingNativePushPath: string | null = null;
 
 function ensureNativePushListeners(): Promise<unknown> {
     if (!nativeListenersPromise) {
@@ -86,9 +90,19 @@ function ensureNativePushListeners(): Promise<unknown> {
             }),
             PushNotifications.addListener('pushNotificationActionPerformed', (notification: ActionPerformed) => {
                 console.log('Native push action performed:', notification);
-                // Handle notification tap (e.g., navigate to a specific page)
-                const url = notification.notification.data?.url || '/';
-                window.location.href = url;
+                if (notification.actionId === 'dismiss') return;
+                const path = resolveNotificationPath({
+                    data: notification.notification?.data,
+                    title: notification.notification?.title,
+                    fallback: '/',
+                    allowedOrigin: window.location.origin,
+                });
+                if (!path) return;
+                if (nativePushNavigate) {
+                    nativePushNavigate(path);
+                } else {
+                    pendingNativePushPath = path;
+                }
             }),
         ]).catch(err => {
             nativeListenersPromise = null;
@@ -96,6 +110,23 @@ function ensureNativePushListeners(): Promise<unknown> {
         });
     }
     return nativeListenersPromise;
+}
+
+/**
+ * Attach native push tap handling immediately on app launch (without waiting for
+ * permission prompts) and route notification taps through the app's navigator.
+ */
+export function registerNativePushTapHandler(navigate: NativePushNavigate): Promise<void> {
+    nativePushNavigate = navigate;
+    if (pendingNativePushPath) {
+        const path = pendingNativePushPath;
+        pendingNativePushPath = null;
+        navigate(path);
+    }
+    if (!Capacitor.isNativePlatform()) return Promise.resolve();
+    return ensureNativePushListeners().then(() => undefined).catch((err) => {
+        console.error('Failed to register native push tap handler:', err);
+    });
 }
 
 export const usePushNotifications = () => {

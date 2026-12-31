@@ -736,3 +736,289 @@ html.design-liquid-glass .reading-calendar-select {
     border-radius: 12px;
   }
 }
+
+/* Bible in a Year floating reading progress circle */
+.selah-progress-particle {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  border-radius: 9999px;
+  background-color: var(--burst-color, #22c55e);
+  transform: translate(-50%, -50%) scale(0);
+  opacity: 0;
+  animation: selah-confetti-burst 750ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+.selah-progress-circle.is-bursting {
+  animation: selah-circle-pop 420ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes selah-confetti-burst {
+  0% {
+    opacity: 1;
+    transform: translate(-50%, -50%) scale(0.9);
+  }
+  70% {
+    opacity: 1;
+    transform: translate(calc(-50% + var(--burst-x)), calc(-50% + var(--burst-y))) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(calc(-50% + var(--burst-x) * 1.15), calc(-50% + var(--burst-y) * 1.15 + 6px)) scale(0.35);
+  }
+}
+
+@keyframes selah-circle-pop {
+  0% { transform: scale(1); }
+  40% { transform: scale(1.18); }
+  100% { transform: scale(1); }
+}
+
+html.design-liquid-glass .selah-progress-circle {
+  background-color: var(--lg-bg-pill);
+  background-image: var(--lg-sheen);
+  -webkit-backdrop-filter: var(--lg-blur);
+  backdrop-filter: var(--lg-blur);
+  border-color: var(--lg-border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    inset 0 -1px 0 var(--lg-specular-bottom),
+    var(--lg-shadow-floating);
+  transition: transform 200ms var(--lg-spring), border-color 200ms var(--lg-spring);
+}
+
+html.design-liquid-glass .selah-progress-circle.is-completed {
+  border-color: rgba(74, 222, 128, 0.55);
+}
+
+html.design-liquid-glass .selah-progress-circle:active {
+  transform: scale(0.94);
+}
+
+html.design-m3-expressive .selah-progress-circle {
+  background-color: var(--m3-surface-container-high);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--m3-outline-variant);
+  border-radius: 9999px;
+  box-shadow: 0 6px 18px -4px rgba(0, 0, 0, 0.34);
+  transition:
+    border-radius 180ms var(--m3-spring),
+    background-color 180ms var(--m3-spring),
+    border-color 180ms var(--m3-spring);
+}
+
+html.design-m3-expressive .selah-progress-circle.is-completed {
+  background-color: rgba(22, 101, 52, 0.85);
+  border-color: rgba(74, 222, 128, 0.6);
+}
+
+html.design-m3-expressive .selah-progress-circle:active {
+  border-radius: 16px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .selah-progress-particle {
+    display: none !important;
+    animation: none !important;
+  }
+  .selah-progress-circle,
+  .selah-progress-circle.is-bursting {
+    animation: none !important;
+    transition: none !important;
+  }
+  html.design-liquid-glass .selah-progress-circle:active {
+    transform: none !important;
+  }
+  html.design-m3-expressive .selah-progress-circle:active {
+    border-radius: 9999px !important;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. PERSISTENT BOTTOM NAVIGATION BAR
+   -------------------------------------------------------------------------- */
+:root {
+  --selah-bottom-nav-height: 4rem;
+}
+
+.selah-bottom-nav {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.selah-bottom-nav-inner {
+  min-height: 3.75rem;
+}
+
+.selah-bottom-nav-icon {
+  height: 1.75rem;
+  min-width: 2.5rem;
+  border-radius: 9999px;
+}
+
+.selah-bottom-nav-label {
+  white-space: nowrap;
+}
+
+/* Liquid Glass floating pill tab bar (?ui=ios) */
+html.design-liquid-glass {
+  --selah-bottom-nav-height: 4.75rem;
+}
+
+html.design-liquid-glass .selah-bottom-nav {
+  left: 0.75rem;
+  right: 0.75rem;
+  bottom: calc(0.5rem + env(safe-area-inset-bottom, 0px));
+  max-width: 28rem;
+  margin-left: auto;
+  margin-right: auto;
+  padding: 0.25rem;
+  border-radius: 9999px;
+  background-color: var(--lg-bg-chrome);
+  background-image: var(--lg-sheen);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  backdrop-filter: var(--lg-blur-heavy);
+  border: 1px solid var(--lg-border-strong);
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    inset 0 -1px 0 var(--lg-specular-bottom),
+    var(--lg-shadow-floating);
+}
+
+html.design-liquid-glass .selah-bottom-nav-inner {
+  min-height: 3.5rem;
+  padding-left: 0.25rem;
+  padding-right: 0.25rem;
+  gap: 0.125rem;
+}
+
+html.design-liquid-glass .selah-bottom-nav-item {
+  border-radius: 9999px;
+  padding-top: 0.375rem;
+  padding-bottom: 0.375rem;
+  color: rgba(246, 241, 232, 0.72);
+  transition:
+    background-color 200ms var(--lg-spring),
+    color 200ms var(--lg-spring),
+    transform 180ms var(--lg-spring),
+    box-shadow 200ms var(--lg-spring);
+}
+
+html.design-liquid-glass .selah-bottom-nav-item:active {
+  transform: scale(0.95);
+}
+
+html.design-liquid-glass .selah-bottom-nav-item.is-active {
+  background-color: rgba(255, 255, 255, 0.14);
+  color: #facc15;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.28),
+    0 2px 10px -2px rgba(0, 0, 0, 0.28);
+}
+
+html.design-liquid-glass:not(.dark) .selah-bottom-nav-item {
+  color: rgba(43, 52, 61, 0.68);
+}
+
+html.design-liquid-glass:not(.dark) .selah-bottom-nav-item.is-active {
+  background-color: rgba(216, 132, 36, 0.14);
+  color: #9a520c;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.75),
+    0 2px 8px -2px rgba(43, 52, 61, 0.12);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  html.design-liquid-glass .selah-bottom-nav {
+    background-color: var(--lg-opaque-chrome);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  html.design-liquid-glass .selah-bottom-nav {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+    background-color: var(--lg-opaque-chrome);
+  }
+}
+
+/* Material 3 Expressive navigation bar (?ui=android) */
+html.design-m3-expressive {
+  --selah-bottom-nav-height: 4.5rem;
+}
+
+html.design-m3-expressive .selah-bottom-nav {
+  background-color: var(--m3-surface-container);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-top: 1px solid var(--m3-outline-variant);
+  box-shadow: none;
+}
+
+html.design-m3-expressive .selah-bottom-nav-inner {
+  min-height: 4.5rem;
+}
+
+html.design-m3-expressive .selah-bottom-nav-item {
+  gap: 0.25rem;
+  color: var(--m3-on-surface-variant);
+  font-weight: 600;
+  transition: color 180ms var(--m3-spring);
+}
+
+html.design-m3-expressive .selah-bottom-nav-icon {
+  height: 2rem;
+  min-width: 4rem;
+  border-radius: 9999px;
+  transition:
+    background-color 200ms var(--m3-spring),
+    border-radius 180ms var(--m3-spring),
+    color 180ms var(--m3-spring);
+}
+
+html.design-m3-expressive .selah-bottom-nav-item:active .selah-bottom-nav-icon {
+  border-radius: 12px;
+}
+
+html.design-m3-expressive .selah-bottom-nav-item.is-active {
+  color: var(--m3-on-surface);
+  font-weight: 700;
+}
+
+html.design-m3-expressive .selah-bottom-nav-item.is-active .selah-bottom-nav-icon {
+  background-color: var(--m3-primary-container);
+  color: var(--m3-on-primary-container);
+}
+
+@media (max-width: 359px) {
+  .selah-bottom-nav-item {
+    font-size: 10px;
+  }
+
+  .selah-bottom-nav-icon {
+    min-width: 2.25rem;
+  }
+
+  html.design-liquid-glass .selah-bottom-nav {
+    left: 0.5rem;
+    right: 0.5rem;
+  }
+
+  html.design-m3-expressive .selah-bottom-nav-icon {
+    min-width: 3.25rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.design-liquid-glass .selah-bottom-nav-item,
+  html.design-m3-expressive .selah-bottom-nav-item,
+  html.design-m3-expressive .selah-bottom-nav-icon {
+    transition: none !important;
+  }
+  html.design-liquid-glass .selah-bottom-nav-item:active {
+    transform: none !important;
+  }
+  html.design-m3-expressive .selah-bottom-nav-item:active .selah-bottom-nav-icon {
+    border-radius: 9999px !important;
+  }
+}
