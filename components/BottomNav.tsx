@@ -5,7 +5,7 @@ interface BottomNavProps {
   navigate: (path: string) => void;
 }
 
-const MORE_PREFIXES = ['/more', '/profile', '/support', '/privacy', '/admin', '/groups', '/request-deletion'];
+const MORE_PREFIXES = ['/more', '/saved-verses', '/profile', '/support', '/privacy', '/admin', '/groups', '/request-deletion'];
 const CHALLENGES_PREFIXES = ['/challenges', '/game', '/history', '/message-viewer'];
 
 function isPathMatch(pathname: string, prefix: string): boolean {

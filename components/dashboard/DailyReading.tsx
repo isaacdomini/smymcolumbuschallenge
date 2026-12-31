@@ -152,7 +152,7 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
             </ul>
 
             {excerpt && (
-              <p lang={lang} className={`mt-3 text-gray-400 italic line-clamp-2 ${ml ? 'leading-relaxed' : ''}`}>
+              <p lang={lang} className="selah-reading-excerpt mt-3 text-gray-400 italic line-clamp-3">
                 “{excerpt}”
               </p>
             )}

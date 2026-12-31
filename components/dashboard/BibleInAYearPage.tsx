@@ -1,8 +1,20 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { App as CapacitorApp } from '@capacitor/app';
+import toast from 'react-hot-toast';
 import { apiFetch } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
+import { useSavedVerses } from '../../hooks/useSavedVerses';
 import { storage } from '../../utils/storage';
+import { useReadingFontSize } from '../../utils/readingFontSize';
+import {
+  SelectedVerse,
+  buildBookmarkPayloadsFromSelection,
+  copyTextToClipboard,
+  formatVerseCopyText,
+  isVerseBookmarked,
+  makeBookmarkKey,
+  makeVerseSelectionKey,
+} from '../../utils/verses';
 import AuthModal from '../auth/AuthModal';
 import AttributionFooter from '../AttributionFooter';
 import {
@@ -11,6 +23,8 @@ import {
 import ShareAppButton from './ShareAppButton';
 import BibleReadingAnnouncement from './BibleReadingAnnouncement';
 import ReadingCalendar from './ReadingCalendar';
+import ReadingDisplayControls from './ReadingDisplayControls';
+import VerseActionBar from './VerseActionBar';
 import { getStoredLocalRemindersFlag, refreshLocalReadingReminders, subscribeLocalReminderOwnership } from '../../services/localReadingReminders';
 import FloatingAudioControls from './FloatingAudioControls';
 import NativeAudioControls from './NativeAudioControls';
@@ -96,8 +110,13 @@ async function authHeaders(): Promise<Record<string, string>> {
 
 const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationPath }) => {
   const { user } = useAuth();
+  const { fontSizeStep } = useReadingFontSize();
+  const { bookmarks, saveBookmark, removeBookmark } = useSavedVerses();
   const isFullReading = isFullReadingRoute(locationPath);
   const [lang, setLang] = useState<Lang>(readStoredLang);
+  const [selectedVersesMap, setSelectedVersesMap] = useState<Map<string, SelectedVerse>>(() => new Map());
+  const [savingVerse, setSavingVerse] = useState(false);
+  const [flashAnchorId, setFlashAnchorId] = useState<string | null>(null);
   const [day, setDay] = useState<number | null>(() => dayFromLocation(locationPath));
   const [data, setData] = useState<DailyReadingResponse | null>(null);
   const [loading, setLoading] = useState(true);
@@ -485,6 +504,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
     let cancelled = false;
     let observer: IntersectionObserver | null = null;
+    let resizeObserver: ResizeObserver | null = null;
     let scrollEl: HTMLElement | null = null;
     let scrollTarget: EventTarget = window;
     let shortTimer: number | null = null;
@@ -642,6 +662,13 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         { root: rootEl, threshold: 0.1 }
       );
       observer.observe(sentinel);
+
+      if (typeof ResizeObserver !== 'undefined') {
+        resizeObserver = new ResizeObserver(() => {
+          syncShortReadingTimer();
+        });
+        resizeObserver.observe(readingContainer);
+      }
     };
 
     setup();
@@ -650,6 +677,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       cancelled = true;
       clearShortTimer();
       observer?.disconnect();
+      resizeObserver?.disconnect();
       scrollTarget.removeEventListener('scroll', onScroll);
       scrollTarget.removeEventListener('scrollend', onScrollEnd);
       scrollTarget.removeEventListener('wheel', clearProgrammaticScroll);
@@ -657,7 +685,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       scrollTarget.removeEventListener('touchmove', clearProgrammaticScroll);
       window.removeEventListener('keydown', onUserScrollIntentKey);
     };
-  }, [isFullReading, user, progressLoadedFor, currentDay, loading, error, readingCount, lang, markDayCompleted]);
+  }, [isFullReading, user, progressLoadedFor, currentDay, loading, error, readingCount, lang, fontSizeStep, markDayCompleted]);
 
   const version = lang === 'ml' ? 'poc' : 'nrsvue';
   const ml = lang === 'ml';
@@ -1068,8 +1096,120 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     </div>
   );
 
+  const selectedVerses = useMemo(() => Array.from(selectedVersesMap.values()), [selectedVersesMap]);
+  const selectedVerseKeys = useMemo(() => new Set(selectedVersesMap.keys()), [selectedVersesMap]);
+
+  const clearVerseSelection = useCallback(() => {
+    setSelectedVersesMap(new Map());
+  }, []);
+
+  // Clear temporary selection when switching day, language, or view.
+  useEffect(() => {
+    clearVerseSelection();
+  }, [currentDay, lang, isFullReading, clearVerseSelection]);
+
+  // Support deep links from Saved Verses (/bible-in-a-year/:day#v-book-ch-verse).
+  useEffect(() => {
+    if (!isFullReading || !data || loading || error) return;
+    const { hash } = readLocationParts(locationPath);
+    if (!hash || !hash.startsWith('#v-')) return;
+    const anchorId = hash.slice(1);
+    let flashTimer: number | null = null;
+    const scrollTimer = window.setTimeout(() => {
+      const target = document.getElementById(anchorId);
+      if (target) {
+        markProgrammaticScroll(1000);
+        target.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        setFlashAnchorId(anchorId);
+        flashTimer = window.setTimeout(() => setFlashAnchorId(null), 1700);
+      }
+    }, 150);
+    return () => {
+      window.clearTimeout(scrollTimer);
+      if (flashTimer !== null) window.clearTimeout(flashTimer);
+    };
+  }, [isFullReading, data?.day, loading, error, locationPath, lang, markProgrammaticScroll]);
+
+  const handleToggleVerse = useCallback((verse: SelectedVerse) => {
+    const key = makeVerseSelectionKey(verse.bookId, verse.chapter, verse.verse);
+    setSelectedVersesMap(prev => {
+      const next = new Map(prev);
+      if (next.has(key)) next.delete(key);
+      else next.set(key, verse);
+      return next;
+    });
+  }, []);
+
+  const bookmarkedCheck = useCallback(
+    (bookId: string, chapter: number, verse: number) =>
+      data ? isVerseBookmarked(bookmarks, data.day, lang, bookId, chapter, verse) : false,
+    [bookmarks, data, lang]
+  );
+
+  const selectionPayloads = useMemo(
+    () => buildBookmarkPayloadsFromSelection(selectedVerses),
+    [selectedVerses]
+  );
+
+  const matchingBookmarks = useMemo(() => {
+    if (selectionPayloads.length === 0) return [];
+    return selectionPayloads.map(payload => {
+      const exactKey = makeBookmarkKey(payload);
+      return bookmarks.find(b => makeBookmarkKey(b) === exactKey) ?? null;
+    });
+  }, [selectionPayloads, bookmarks]);
+
+  const isSelectionAllSaved = selectionPayloads.length > 0 && matchingBookmarks.every(Boolean);
+
+  const handleCopySelectedVerses = useCallback(async () => {
+    const formatted = formatVerseCopyText(selectedVerses);
+    if (!formatted) return;
+    const ok = await copyTextToClipboard(formatted);
+    if (ok) {
+      toast.success(selectedVerses.length === 1 ? 'Verse copied' : `${selectedVerses.length} verses copied`);
+    } else {
+      toast.error('Could not copy verse');
+    }
+  }, [selectedVerses]);
+
+  const handleToggleSaveSelectedVerses = useCallback(async () => {
+    if (selectionPayloads.length === 0 || savingVerse) return;
+    setSavingVerse(true);
+    try {
+      if (isSelectionAllSaved) {
+        for (const existing of matchingBookmarks) {
+          if (existing) await removeBookmark(existing.id);
+        }
+        toast.success(matchingBookmarks.length === 1 ? 'Removed from saved verses' : 'Removed saved verses');
+      } else {
+        for (let i = 0; i < selectionPayloads.length; i++) {
+          if (!matchingBookmarks[i]) {
+            await saveBookmark(selectionPayloads[i]);
+          }
+        }
+        toast.success(
+          selectionPayloads.length === 1
+            ? `Saved ${selectionPayloads[0].reference}`
+            : `Saved ${selectionPayloads.length} passages`
+        );
+      }
+      clearVerseSelection();
+    } catch {
+      toast.error('Could not update saved verses');
+    } finally {
+      setSavingVerse(false);
+    }
+  }, [selectionPayloads, savingVerse, isSelectionAllSaved, matchingBookmarks, removeBookmark, saveBookmark, clearVerseSelection]);
+
+  const readingHeaderControls = (
+    <div className="flex items-center gap-2 shrink-0">
+      <ReadingDisplayControls />
+      {languageToggle}
+    </div>
+  );
+
   return (
-    <div ref={readingTopRef} className={`max-w-4xl mx-auto text-left space-y-5 ${isFullReading && showFloatingAudio ? (isFloatingDismissed ? 'pb-20' : 'pb-44') : ''}`}>
+    <div ref={readingTopRef} className={`max-w-4xl mx-auto text-left space-y-5 ${isFullReading && (showFloatingAudio || selectedVerses.length > 0) ? (isFloatingDismissed && selectedVerses.length === 0 ? 'pb-20' : 'pb-48') : ''}`}>
       {isFullReading ? (
         <>
           <button onClick={() => navigate('/')} className="text-gray-400 hover:text-yellow-400 text-sm">← Back to Readings</button>
@@ -1081,7 +1221,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold min-w-0">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
-                  {languageToggle}
+                  {readingHeaderControls}
                 </div>
                 <h1 lang={lang} className={`font-bold text-white ${ml ? 'text-2xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
                   {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
@@ -1247,7 +1387,18 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                 >
                   {reading.label[lang]}
                 </h2>
-                {passage && <PassageView passage={passage} lang={lang} />}
+                {passage && (
+                  <PassageView
+                    passage={passage}
+                    lang={lang}
+                    dayNumber={data.day}
+                    bookId={reading.book_id}
+                    selectedKeys={selectedVerseKeys}
+                    bookmarkedCheck={bookmarkedCheck}
+                    flashAnchorId={flashAnchorId}
+                    onToggleVerse={handleToggleVerse}
+                  />
+                )}
               </div>
             );
           })}
@@ -1298,7 +1449,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               <div className="space-y-2">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold min-w-0">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
-                  {languageToggle}
+                  {readingHeaderControls}
                 </div>
                 <h1 lang={lang} className={`font-bold text-white ${ml ? 'text-xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
                   {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
@@ -1359,7 +1510,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                   </ul>
 
                   {excerpt && (
-                    <p lang={lang} className={`mt-3 text-gray-300/90 italic line-clamp-3 ${ml ? 'leading-relaxed' : ''}`}>
+                    <p lang={lang} className="selah-reading-excerpt mt-3 text-gray-300/90 italic line-clamp-4">
                       “{excerpt}”
                     </p>
                   )}
@@ -1371,6 +1522,16 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                       className="selah-btn-primary w-full sm:w-auto bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-2.5 px-5 rounded-lg transition-colors"
                     >
                       {readFullLabel}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => navigate('/saved-verses')}
+                      className="selah-btn-secondary inline-flex items-center gap-1.5 rounded-lg border border-gray-600 bg-gray-900/60 px-4 py-2.5 text-sm font-semibold text-gray-200 hover:border-yellow-500/70 hover:text-yellow-300 transition-colors"
+                    >
+                      <svg width="15" height="15" viewBox="0 0 24 24" fill={bookmarks.length > 0 ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-yellow-400" aria-hidden="true">
+                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+                      </svg>
+                      Saved Verses{bookmarks.length > 0 ? ` (${bookmarks.length})` : ''}
                     </button>
                     {data.day !== data.today_day && (
                       <button
@@ -1519,7 +1680,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
 
-      {isFullReading && data && !error && data.readings.length > 0 && (
+      {isFullReading && data && !error && data.readings.length > 0 && selectedVerses.length === 0 && (
         <ReadingProgressCircle
           contentRef={readingContentRef}
           scrollAnchorRef={readingTopRef}
@@ -1529,12 +1690,25 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           celebrationDay={celebration.day}
           audioBarVisible={showFloatingAudio}
           audioBarDismissed={isFloatingDismissed}
-          contentKey={`${data.day}-${lang}-${readingCount}`}
+          contentKey={`${data.day}-${lang}-${readingCount}-${fontSizeStep}`}
           onScrollToTop={() => {
             const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
             markProgrammaticScroll(reduced ? 250 : 1200);
             readingTopRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
           }}
+        />
+      )}
+
+      {isFullReading && selectedVerses.length > 0 && (
+        <VerseActionBar
+          selectedVerses={selectedVerses}
+          isAllSaved={isSelectionAllSaved}
+          saving={savingVerse}
+          audioBarVisible={showFloatingAudio}
+          audioBarDismissed={isFloatingDismissed}
+          onCopy={handleCopySelectedVerses}
+          onToggleSave={handleToggleSaveSelectedVerses}
+          onClear={clearVerseSelection}
         />
       )}
 

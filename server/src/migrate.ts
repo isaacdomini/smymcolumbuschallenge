@@ -513,7 +513,27 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
         redundant_uq.conname
       );
     END LOOP;
-  END $$`
+  END $$`,
+
+  // Saved / bookmarked verses for logged-in users (guests keep theirs in localStorage)
+  `CREATE TABLE IF NOT EXISTS saved_verses (
+    id SERIAL PRIMARY KEY,
+    user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 365),
+    lang VARCHAR(5) NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ml')),
+    book_id VARCHAR(64) NOT NULL,
+    book_name VARCHAR(120) NOT NULL,
+    chapter INTEGER NOT NULL CHECK (chapter >= 1),
+    verse_start INTEGER NOT NULL CHECK (verse_start >= 1),
+    verse_end INTEGER NOT NULL CHECK (verse_end >= verse_start),
+    reference VARCHAR(200) NOT NULL,
+    text TEXT NOT NULL,
+    highlight_color VARCHAR(20) NOT NULL DEFAULT 'amber',
+    created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    UNIQUE (user_id, day_number, lang, book_id, chapter, verse_start, verse_end)
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_created ON saved_verses (user_id, created_at DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_day ON saved_verses (user_id, day_number)`
 ];
 
 async function runMigrations() {

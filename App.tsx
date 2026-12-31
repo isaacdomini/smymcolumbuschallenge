@@ -38,10 +38,12 @@ import ScoringCriteria from './components/dashboard/ScoringCriteria';
 import AddToHomeScreen from './components/ui/AddToHomeScreen';
 import DailyMessage from './components/dashboard/DailyMessage';
 const BibleInAYearPage = lazy(() => import('./components/dashboard/BibleInAYearPage'));
+const SavedVersesPage = lazy(() => import('./components/dashboard/SavedVersesPage'));
 import MaintenanceScreen from './components/MaintenanceScreen';
 import { Capacitor } from '@capacitor/core';
 // Import Style enum along with StatusBar
 import { StatusBar, Style } from '@capacitor/status-bar';
+import { readStoredThemePreference, resolveTheme } from './utils/theme';
 import { App as CapacitorApp, URLOpenListenerEvent } from '@capacitor/app';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { refreshLocalReadingReminders, registerLocalReminderTapHandler } from './services/localReadingReminders';
@@ -327,8 +329,9 @@ const MainContent: React.FC = () => {
             `${height} px`
           );
 
-          // This is correct: Use Style.Light enum
-          await StatusBar.setStyle({ style: Style.Light });
+          // Capacitor Style.Dark = light text on dark background; Style.Light = dark text on light background.
+          const resolvedTheme = resolveTheme(readStoredThemePreference());
+          await StatusBar.setStyle({ style: resolvedTheme === 'dark' ? Style.Dark : Style.Light });
 
         } catch (e) {
           console.error("Failed to set status bar style", e);
@@ -543,7 +546,7 @@ const MainContent: React.FC = () => {
   }, []);
 
   const fetchInitialData = useCallback(async () => {
-    if (currentPathname.startsWith('/reset-password') || currentPathname.startsWith('/admin') || currentPathname.startsWith('/privacy') || currentPathname.startsWith('/request-deletion') || currentPathname.startsWith('/profile') || currentPathname.startsWith('/more') || currentPathname.startsWith('/message-viewer') || currentPathname.startsWith('/groups') || currentPathname.startsWith('/join/')) {
+    if (currentPathname.startsWith('/reset-password') || currentPathname.startsWith('/admin') || currentPathname.startsWith('/privacy') || currentPathname.startsWith('/request-deletion') || currentPathname.startsWith('/profile') || currentPathname.startsWith('/more') || currentPathname.startsWith('/saved-verses') || currentPathname.startsWith('/message-viewer') || currentPathname.startsWith('/groups') || currentPathname.startsWith('/join/')) {
       setIsLoading(false);
       return;
     }
@@ -686,6 +689,9 @@ const MainContent: React.FC = () => {
     }
     if (pathname === '/more' || pathname.startsWith('/more/')) {
       return <MorePage navigate={navigate} />;
+    }
+    if (pathname === '/saved-verses' || pathname.startsWith('/saved-verses/')) {
+      return <SavedVersesPage navigate={navigate} />;
     }
     if (pathname.startsWith('/message-viewer')) {
       return <LongTextPage navigate={navigate} />;

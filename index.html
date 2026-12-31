@@ -1,7 +1,45 @@
 <!DOCTYPE html>
-<html lang="en" class="dark">
+<html lang="en" class="dark ion-palette-dark">
   <head>
     <meta charset="UTF-8" />
+    <script>
+      (function () {
+        try {
+          var root = document.documentElement;
+          var pref = localStorage.getItem('selah-theme');
+          if (pref !== 'light' && pref !== 'dark' && pref !== 'system') pref = 'dark';
+          var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var resolved = pref === 'system' ? (systemDark ? 'dark' : 'light') : pref;
+          if (resolved === 'dark') {
+            root.classList.add('dark', 'ion-palette-dark');
+          } else {
+            root.classList.remove('dark', 'ion-palette-dark');
+          }
+          root.dataset.theme = resolved;
+          root.dataset.themePreference = pref;
+          root.style.colorScheme = resolved;
+          var meta = document.querySelector('meta[name="theme-color"]');
+          if (meta) meta.setAttribute('content', resolved === 'dark' ? '#20272E' : '#FFFCF5');
+
+          var steps = [
+            ['0.95rem', '1rem', '1.6', '1.95'],
+            ['1.05rem', '1.1rem', '1.65', '2.05'],
+            ['1.25rem', '1.3rem', '1.68', '2.05'],
+            ['1.45rem', '1.5rem', '1.7', '2.05'],
+            ['1.68rem', '1.72rem', '1.72', '2.05']
+          ];
+          var rawSize = localStorage.getItem('smym-reading-font-size');
+          var step = rawSize === null || rawSize === '' ? 1 : Number(rawSize);
+          if (!Number.isInteger(step) || step < 0 || step >= steps.length) step = 1;
+          var s = steps[step];
+          root.dataset.readingFontSize = String(step);
+          root.style.setProperty('--selah-reading-font-size', s[0]);
+          root.style.setProperty('--selah-reading-font-size-ml', s[1]);
+          root.style.setProperty('--selah-reading-line-height', s[2]);
+          root.style.setProperty('--selah-reading-line-height-ml', s[3]);
+        } catch (e) {}
+      })();
+    </script>
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/icons/apple-touch-icon.png" />

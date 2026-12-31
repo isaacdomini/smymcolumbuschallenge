@@ -5,8 +5,13 @@ import './index.css';
 
 /* Platform-adaptive design tokens (Apple Liquid Glass / Android Material 3 Expressive) */
 import './theme/platform-design.css';
+import './theme/reading-and-theme.css';
 import { applyPlatformDesign } from './utils/platformDesign';
+import { initTheme } from './utils/theme';
+import { initReadingFontSize } from './utils/readingFontSize';
 applyPlatformDesign();
+initTheme();
+initReadingFontSize();
 
 /* Initialize Ionic */
 import { setupIonicReact } from '@ionic/react';
