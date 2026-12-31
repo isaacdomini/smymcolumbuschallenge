@@ -197,6 +197,7 @@ export const PassageView: React.FC<PassageViewProps> = ({
                   ))}
                   <p
                     id={anchorId}
+                    role={interactive ? 'button' : undefined}
                     onClick={interactive ? handleClick : undefined}
                     onKeyDown={interactive ? handleKeyDown : undefined}
                     tabIndex={interactive ? 0 : undefined}

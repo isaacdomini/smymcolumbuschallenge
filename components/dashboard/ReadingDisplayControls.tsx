@@ -1,4 +1,5 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useReadingFontSize } from '../../utils/readingFontSize';
 import { ThemePreference, useThemePreference } from '../../utils/theme';
 
@@ -152,8 +153,11 @@ interface ReadingDisplayControlsProps {
 
 const ReadingDisplayControls: React.FC<ReadingDisplayControlsProps> = ({ onFontSizeChange }) => {
   const [open, setOpen] = useState(false);
+  const [panelPos, setPanelPos] = useState<{ top: number; left: number; maxHeight: number } | null>(null);
   const { fontSizeStep } = useReadingFontSize();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const buttonRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
   const prevStepRef = useRef(fontSizeStep);
 
   useEffect(() => {
@@ -163,12 +167,58 @@ const ReadingDisplayControls: React.FC<ReadingDisplayControlsProps> = ({ onFontS
     }
   }, [fontSizeStep, onFontSizeChange]);
 
+  const updatePanelPosition = useCallback(() => {
+    const button = buttonRef.current;
+    if (!button || typeof window === 'undefined') return;
+    const rect = button.getBoundingClientRect();
+    const margin = 12;
+    const gap = 8;
+    const viewportWidth = window.innerWidth;
+    const viewportHeight = window.innerHeight;
+    const panelWidth = Math.min(304, Math.max(0, viewportWidth - margin * 2));
+    const measuredHeight = panelRef.current?.offsetHeight ?? 230;
+
+    let left = rect.right - panelWidth;
+    left = Math.max(margin, Math.min(left, viewportWidth - panelWidth - margin));
+
+    const spaceBelow = viewportHeight - rect.bottom - gap - margin;
+    const spaceAbove = rect.top - gap - margin;
+    let top: number;
+    let maxHeight: number;
+    if (spaceBelow >= measuredHeight || spaceBelow >= spaceAbove) {
+      top = Math.max(margin, rect.bottom + gap);
+      maxHeight = Math.max(120, spaceBelow);
+    } else {
+      maxHeight = Math.max(120, spaceAbove);
+      top = Math.max(margin, rect.top - gap - Math.min(measuredHeight, maxHeight));
+    }
+
+    setPanelPos({ top, left, maxHeight });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!open) {
+      setPanelPos(null);
+      return;
+    }
+    updatePanelPosition();
+    const raf = window.requestAnimationFrame(updatePanelPosition);
+    window.addEventListener('resize', updatePanelPosition);
+    window.addEventListener('scroll', updatePanelPosition, true);
+    return () => {
+      window.cancelAnimationFrame(raf);
+      window.removeEventListener('resize', updatePanelPosition);
+      window.removeEventListener('scroll', updatePanelPosition, true);
+    };
+  }, [open, updatePanelPosition]);
+
   useEffect(() => {
     if (!open) return;
     const onPointerDown = (e: MouseEvent | TouchEvent) => {
-      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
-        setOpen(false);
-      }
+      const target = e.target as Node;
+      if (containerRef.current?.contains(target)) return;
+      if (panelRef.current?.contains(target)) return;
+      setOpen(false);
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setOpen(false);
@@ -183,9 +233,37 @@ const ReadingDisplayControls: React.FC<ReadingDisplayControlsProps> = ({ onFontS
     };
   }, [open]);
 
+  const panel = open && typeof document !== 'undefined'
+    ? createPortal(
+      <div
+        ref={panelRef}
+        role="dialog"
+        aria-label="Reading display settings"
+        style={
+          panelPos
+            ? { top: `${panelPos.top}px`, left: `${panelPos.left}px`, maxHeight: `${panelPos.maxHeight}px` }
+            : { top: '-9999px', left: '-9999px' }
+        }
+        className="selah-display-panel fixed z-[1000] w-[min(19rem,calc(100vw-1.5rem))] overflow-y-auto rounded-xl border border-gray-600 bg-gray-800 p-4 shadow-2xl animate-fade-in"
+      >
+        <div className="space-y-4">
+          <FontSizeStepper />
+          <div className="border-t border-gray-700 pt-3.5">
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
+              Appearance
+            </p>
+            <ThemeSegmentedControl compact />
+          </div>
+        </div>
+      </div>,
+      document.body
+    )
+    : null;
+
   return (
     <div ref={containerRef} className="relative shrink-0">
       <button
+        ref={buttonRef}
         type="button"
         onClick={() => setOpen(o => !o)}
         aria-expanded={open}
@@ -201,23 +279,7 @@ const ReadingDisplayControls: React.FC<ReadingDisplayControlsProps> = ({ onFontS
         Aa
       </button>
 
-      {open && (
-        <div
-          role="dialog"
-          aria-label="Reading display settings"
-          className="selah-display-panel absolute right-0 top-full z-50 mt-2 w-[min(19rem,calc(100vw-2.5rem))] rounded-xl border border-gray-600 bg-gray-800 p-4 shadow-2xl animate-fade-in"
-        >
-          <div className="space-y-4">
-            <FontSizeStepper />
-            <div className="border-t border-gray-700 pt-3.5">
-              <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-gray-400">
-                Appearance
-              </p>
-              <ThemeSegmentedControl compact />
-            </div>
-          </div>
-        </div>
-      )}
+      {panel}
     </div>
   );
 };

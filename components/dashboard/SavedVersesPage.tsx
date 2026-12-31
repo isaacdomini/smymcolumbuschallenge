@@ -16,7 +16,7 @@ function formatSavedDate(iso: string): string {
 }
 
 const SavedVersesPage: React.FC<SavedVersesPageProps> = ({ navigate }) => {
-  const { user } = useAuth();
+  const { user, isLoading: authLoading } = useAuth();
   const { bookmarks, loading, error, removeBookmark, reload } = useSavedVerses();
   const [query, setQuery] = useState('');
   const [authOpen, setAuthOpen] = useState(false);
@@ -58,7 +58,7 @@ const SavedVersesPage: React.FC<SavedVersesPageProps> = ({ navigate }) => {
         )}
       </div>
 
-      {!user && (
+      {!authLoading && !user && (
         <div className="flex flex-col gap-3 rounded-xl border border-blue-600/60 bg-blue-900/40 p-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <p className="text-sm font-semibold text-white">Saved on this device</p>
@@ -136,7 +136,7 @@ const SavedVersesPage: React.FC<SavedVersesPageProps> = ({ navigate }) => {
       <div className="space-y-3">
         {filtered.map(bookmark => {
           const anchor = makeVerseAnchorId(bookmark.bookId, bookmark.chapter, bookmark.verseStart);
-          const targetPath = `/bible-in-a-year/${bookmark.dayNumber}#${anchor}`;
+          const targetPath = `/bible-in-a-year/${bookmark.dayNumber}?lang=${encodeURIComponent(bookmark.lang)}#${anchor}`;
           return (
             <article
               key={`${bookmark.source || 'local'}-${bookmark.id}`}

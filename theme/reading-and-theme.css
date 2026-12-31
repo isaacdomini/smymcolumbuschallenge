@@ -447,13 +447,14 @@ html:not(.dark) .divide-gray-700\/80 > :not([hidden]) ~ :not([hidden]) {
 }
 
 /* Text colors in light mode (exclude solid colored buttons/badges that intentionally use white text) */
-html:not(.dark) .text-white:not(.bg-blue-600):not(.bg-blue-700):not(.bg-green-600):not(.bg-green-700):not(.bg-red-600):not(.bg-red-700):not(.bg-red-900):not(.bg-orange-500):not(.bg-orange-600):not(.is-completed):not([style*='background-color']),
-html:not(.dark) .text-gray-100:not(.bg-blue-600):not(.bg-green-600):not(.bg-red-600):not(.bg-red-900),
-html:not(.dark) .text-gray-200:not(.bg-blue-600):not(.bg-green-600):not(.bg-red-600) {
+html:not(.dark) .text-white:where(:not(.bg-blue-600):not(.bg-blue-700):not(.bg-green-600):not(.bg-green-700):not(.bg-red-600):not(.bg-red-700):not(.bg-red-900):not(.bg-orange-500):not(.bg-orange-600):not(.is-completed):not([style*='background-color'])),
+html:not(.dark) .text-gray-100:where(:not(.bg-blue-600):not(.bg-green-600):not(.bg-red-600):not(.bg-red-900)),
+html:not(.dark) .text-gray-200:where(:not(.bg-blue-600):not(.bg-green-600):not(.bg-red-600)) {
   color: var(--selah-light-text);
 }
 
-html:not(.dark) .text-gray-300:not(.bg-blue-600):not(.bg-green-600) {
+html:not(.dark) .text-gray-300:where(:not(.bg-blue-600):not(.bg-green-600)),
+html:not(.dark) .text-gray-300\/90 {
   color: #3f4852;
 }
 
@@ -504,7 +505,7 @@ html:not(.dark) .hover\:text-yellow-200:hover {
   color: #7d4109;
 }
 
-html:not(.dark) .hover\:text-white:hover:not(.bg-blue-600):not(.bg-green-600):not(.bg-red-600) {
+html:not(.dark) .hover\:text-white:hover:where(:not(.bg-blue-600):not(.bg-green-600):not(.bg-red-600)) {
   color: #171c21;
 }
 

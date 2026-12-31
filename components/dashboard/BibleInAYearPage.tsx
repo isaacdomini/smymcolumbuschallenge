@@ -10,9 +10,9 @@ import {
   SelectedVerse,
   buildBookmarkPayloadsFromSelection,
   copyTextToClipboard,
+  findCoveringBookmark,
   formatVerseCopyText,
   isVerseBookmarked,
-  makeBookmarkKey,
   makeVerseSelectionKey,
 } from '../../utils/verses';
 import AuthModal from '../auth/AuthModal';
@@ -84,6 +84,13 @@ function dayFromLocation(locationPath?: string): number | null {
   return Number.isInteger(n) && n >= 1 && n <= 365 ? n : null;
 }
 
+function langFromLocation(locationPath?: string): Lang | null {
+  const { search } = readLocationParts(locationPath);
+  if (!search) return null;
+  const raw = new URLSearchParams(search).get('lang');
+  return raw === 'en' || raw === 'ml' ? raw : null;
+}
+
 function getReadingExcerpt(data: DailyReadingResponse | null, lang: Lang): string {
   if (!data || data.readings.length === 0) return '';
   const version = lang === 'ml' ? 'poc' : 'nrsvue';
@@ -113,7 +120,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const { fontSizeStep } = useReadingFontSize();
   const { bookmarks, saveBookmark, removeBookmark } = useSavedVerses();
   const isFullReading = isFullReadingRoute(locationPath);
-  const [lang, setLang] = useState<Lang>(readStoredLang);
+  const [lang, setLang] = useState<Lang>(() => langFromLocation(locationPath) ?? readStoredLang());
   const [selectedVersesMap, setSelectedVersesMap] = useState<Map<string, SelectedVerse>>(() => new Map());
   const [savingVerse, setSavingVerse] = useState(false);
   const [flashAnchorId, setFlashAnchorId] = useState<string | null>(null);
@@ -302,6 +309,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   // don't fire popstate, so follow the route the app passes in.
   useEffect(() => {
     if (locationPath === undefined) return;
+    const urlLang = langFromLocation(locationPath);
+    if (urlLang) setLang(urlLang);
     if (isTodayFullReadingRoute(locationPath)) {
       if (data && loadedDate.current === todayOnDevice()) {
         pendingMidnightRolloverRef.current = false;
@@ -327,6 +336,13 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const chooseLang = (l: Lang) => {
     setLang(l);
     try { localStorage.setItem('smym-biy-language', l); } catch { }
+    const { pathname, search, hash } = readLocationParts(locationPath);
+    const params = new URLSearchParams(search);
+    if (params.has('lang')) {
+      params.delete('lang');
+      const qs = params.toString();
+      navigate(`${pathname}${qs ? `?${qs}` : ''}${hash}`, undefined, { replace: true });
+    }
   };
 
   const goToDay = (d: number) => {
@@ -685,7 +701,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       scrollTarget.removeEventListener('touchmove', clearProgrammaticScroll);
       window.removeEventListener('keydown', onUserScrollIntentKey);
     };
-  }, [isFullReading, user, progressLoadedFor, currentDay, loading, error, readingCount, lang, fontSizeStep, markDayCompleted]);
+  }, [isFullReading, user, progressLoadedFor, currentDay, loading, error, readingCount, lang, markDayCompleted]);
 
   const version = lang === 'ml' ? 'poc' : 'nrsvue';
   const ml = lang === 'ml';
@@ -1108,9 +1124,11 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     clearVerseSelection();
   }, [currentDay, lang, isFullReading, clearVerseSelection]);
 
-  // Support deep links from Saved Verses (/bible-in-a-year/:day#v-book-ch-verse).
+  // Support deep links from Saved Verses (/bible-in-a-year/:day?lang=xx#v-book-ch-verse).
   useEffect(() => {
     if (!isFullReading || !data || loading || error) return;
+    const urlLang = langFromLocation(locationPath);
+    if (urlLang && lang !== urlLang) return;
     const { hash } = readLocationParts(locationPath);
     if (!hash || !hash.startsWith('#v-')) return;
     const anchorId = hash.slice(1);
@@ -1153,10 +1171,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
   const matchingBookmarks = useMemo(() => {
     if (selectionPayloads.length === 0) return [];
-    return selectionPayloads.map(payload => {
-      const exactKey = makeBookmarkKey(payload);
-      return bookmarks.find(b => makeBookmarkKey(b) === exactKey) ?? null;
-    });
+    return selectionPayloads.map(payload => findCoveringBookmark(bookmarks, payload));
   }, [selectionPayloads, bookmarks]);
 
   const isSelectionAllSaved = selectionPayloads.length > 0 && matchingBookmarks.every(Boolean);
@@ -1177,10 +1192,21 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     setSavingVerse(true);
     try {
       if (isSelectionAllSaved) {
-        for (const existing of matchingBookmarks) {
-          if (existing) await removeBookmark(existing.id);
+        const uniqueToRemove = Array.from(
+          new Map(
+            matchingBookmarks
+              .filter((b): b is NonNullable<typeof b> => b !== null)
+              .map(b => [String(b.id), b])
+          ).values()
+        );
+        for (const existing of uniqueToRemove) {
+          await removeBookmark(existing.id);
         }
-        toast.success(matchingBookmarks.length === 1 ? 'Removed from saved verses' : 'Removed saved verses');
+        toast.success(
+          uniqueToRemove.length === 1
+            ? `Removed ${uniqueToRemove[0].reference}`
+            : 'Removed saved verses'
+        );
       } else {
         for (let i = 0; i < selectionPayloads.length; i++) {
           if (!matchingBookmarks[i]) {
@@ -1194,8 +1220,12 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         );
       }
       clearVerseSelection();
-    } catch {
-      toast.error('Could not update saved verses');
+    } catch (err) {
+      if (err instanceof Error && err.message.includes('too long')) {
+        toast.error(err.message);
+      } else {
+        toast.error('Could not update saved verses');
+      }
     } finally {
       setSavingVerse(false);
     }
