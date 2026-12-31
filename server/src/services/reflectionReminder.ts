@@ -21,7 +21,7 @@ export interface PushPayload {
 }
 
 export const READING_REMINDER_TITLE = 'Bible in a Year';
-export const GUEST_REMINDER_HOUR = 7;
+export const GUEST_REMINDER_HOUR = 5;
 
 export const readingPageUrl = (day: number) => `/bible-in-a-year/${day}`;
 
@@ -205,9 +205,9 @@ export interface HourlyReminderResult {
 
 /**
  * Runs hourly (top of the hour, ET).
- * - Logged-in users with push subscriptions: morning reminder at their morning hour (default 7),
+ * - Logged-in users with push subscriptions: morning reminder at their morning hour (default 5),
  *   evening catch-up at their evening hour (default 19) only if today's reading isn't marked done.
- * - Guests: one reminder at 7 AM ET.
+ * - Guests: one reminder at 5 AM ET.
  * Dispatches are logged so restarts never double-send a slot on the same day.
  */
 export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promise<HourlyReminderResult> => {
@@ -235,7 +235,7 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
     const users = await pool.query(
         `SELECT DISTINCT ps.user_id,
                 COALESCE(p.reading_reminders_enabled, true) AS enabled,
-                CASE WHEN p.user_id IS NULL THEN 7 ELSE p.morning_reminder_hour END AS morning_hour,
+                CASE WHEN p.user_id IS NULL THEN 5 ELSE p.morning_reminder_hour END AS morning_hour,
                 CASE WHEN p.user_id IS NULL THEN 19 ELSE p.evening_reminder_hour END AS evening_hour,
                 CASE WHEN $1::int IS NULL THEN false ELSE EXISTS (
                     SELECT 1 FROM bible_reading_completions c WHERE c.user_id = ps.user_id AND c.day_number = $1::int
@@ -278,7 +278,7 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
         }
     }
 
-    // Guests at 7 AM ET, claimed per guest subscription so each one can be retried on its own.
+    // Guests at 5 AM ET, claimed per guest subscription so each one can be retried on its own.
     if (isSlotDue(GUEST_REMINDER_HOUR, hour)) {
         // Older deployments recorded one claim for all guests (recipient_key IS NULL).
         const legacy = await pool.query(

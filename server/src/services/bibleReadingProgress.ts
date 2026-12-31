@@ -10,7 +10,7 @@ export interface ReadingPreferences {
 
 export const DEFAULT_READING_PREFERENCES: ReadingPreferences = {
     readingRemindersEnabled: true,
-    morningReminderHour: 7,
+    morningReminderHour: 5,
     eveningReminderHour: 19,
 };
 

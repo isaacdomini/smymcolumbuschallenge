@@ -29,7 +29,7 @@ interface Preferences {
   eveningReminderHour: number | null;
 }
 
-const DEFAULT_PREFS: Preferences = { readingRemindersEnabled: true, morningReminderHour: 7, eveningReminderHour: 19 };
+const DEFAULT_PREFS: Preferences = { readingRemindersEnabled: true, morningReminderHour: 5, eveningReminderHour: 19 };
 
 function dayFromLocation(): number | null {
   const m = window.location.pathname.match(/^\/bible-in-a-year\/(\d+)/);
@@ -926,7 +926,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               <p className="text-xs text-gray-400 mt-1">Only sent if today's reading isn't marked done yet.</p>
             </div>
           </div>
-          <p className="text-xs text-gray-500 mt-3">{localReminderTimes ? "Times are in your device's local time." : 'Times are Eastern Time.'} Defaults are 7:00 AM and 7:00 PM. Choose "Off" to skip a reminder.</p>
+          <p className="text-xs text-gray-500 mt-3">{localReminderTimes ? "Times are in your device's local time." : 'Times are Eastern Time.'} Defaults are 5:00 AM and 7:00 PM. Choose "Off" to skip a reminder.</p>
           {prefsStatus && <p className={`text-sm mt-2 ${prefsStatus === 'Saved' ? 'text-green-400' : 'text-red-400'}`}>{prefsStatus}</p>}
         </section>
       )}
