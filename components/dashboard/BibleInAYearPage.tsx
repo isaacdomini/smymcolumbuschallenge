@@ -66,6 +66,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const [progressReloadKey, setProgressReloadKey] = useState(0);
 
   const [completedDays, setCompletedDays] = useState<number[]>([]);
+  const [progressLoadedFor, setProgressLoadedFor] = useState<string | null>(null);
   const [currentStreak, setCurrentStreak] = useState(0);
   const [longestStreak, setLongestStreak] = useState(0);
   const [streakActiveToday, setStreakActiveToday] = useState(false);
@@ -74,6 +75,13 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const [prefsStatus, setPrefsStatus] = useState<string | null>(null);
   const [showGrid, setShowGrid] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
+
+  const completedDaysRef = useRef<number[]>([]);
+  completedDaysRef.current = completedDays;
+  const autoCompletedKeysRef = useRef<Set<string>>(new Set());
+  const inFlightCompleteDaysRef = useRef<Set<number>>(new Set());
+  const readingContentRef = useRef<HTMLDivElement | null>(null);
+  const readingEndSentinelRef = useRef<HTMLDivElement | null>(null);
 
   // Load reading
   useEffect(() => {
@@ -143,12 +151,14 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     let cancelled = false;
     if (!user) {
       setCompletedDays([]);
+      setProgressLoadedFor(null);
       setCurrentStreak(0);
       setLongestStreak(0);
       setStreakActiveToday(false);
       setPrefs(DEFAULT_PREFS);
       return;
     }
+    const uid = user.id;
     (async () => {
       try {
         const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/progress`), { headers: await authHeaders() });
@@ -160,6 +170,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         setLongestStreak(typeof json.longestStreak === 'number' ? json.longestStreak : 0);
         setStreakActiveToday(!!json.streakActiveToday);
         if (json.preferences) setPrefs(json.preferences);
+        setProgressLoadedFor(uid);
       } catch { }
     })();
     return () => { cancelled = true; };
@@ -192,9 +203,51 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     readingTopRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
+  const markDayCompleted = useCallback(async (d: number) => {
+    if (!user) return;
+    if (completedDaysRef.current.includes(d) || inFlightCompleteDaysRef.current.has(d)) return;
+    const key = `${user.id}:${d}`;
+    if (autoCompletedKeysRef.current.has(key)) return;
+    autoCompletedKeysRef.current.add(key);
+    inFlightCompleteDaysRef.current.add(d);
+    setSavingDay(d);
+    try {
+      const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/complete`), {
+        method: 'POST',
+        headers: await authHeaders(),
+        body: JSON.stringify({ dayNumber: d, completed: true }),
+      });
+      if (res.ok) {
+        const json = await res.json().catch(() => null);
+        if (json && Array.isArray(json.completedDays)) {
+          setCompletedDays(json.completedDays);
+        } else {
+          setCompletedDays(prev => (prev.includes(d) ? prev : [...prev, d].sort((a, b) => a - b)));
+        }
+        if (json && typeof json.currentStreak === 'number') setCurrentStreak(json.currentStreak);
+        if (json && typeof json.longestStreak === 'number') setLongestStreak(json.longestStreak);
+        if (json && typeof json.streakActiveToday === 'boolean') setStreakActiveToday(json.streakActiveToday);
+        refreshLocalReadingReminders().catch(() => { });
+      }
+    } catch (e) {
+      console.error('Failed to auto-complete reading', e);
+    } finally {
+      inFlightCompleteDaysRef.current.delete(d);
+      setSavingDay(curr => (curr === d ? null : curr));
+    }
+  }, [user]);
+
   const toggleDay = useCallback(async (d: number) => {
     if (!user) { setAuthOpen(true); return; }
     const completed = !completedDays.includes(d);
+    if (completed) {
+      autoCompletedKeysRef.current.add(`${user.id}:${d}`);
+    } else {
+      // Keep the key marked so scroll-to-complete doesn't immediately re-check a day the user just unmarked.
+      autoCompletedKeysRef.current.add(`${user.id}:${d}`);
+    }
+    if (inFlightCompleteDaysRef.current.has(d)) return;
+    inFlightCompleteDaysRef.current.add(d);
     setSavingDay(d);
     try {
       const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/complete`), {
@@ -223,6 +276,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     } catch (e) {
       console.error('Failed to update reading completion', e);
     } finally {
+      inFlightCompleteDaysRef.current.delete(d);
       setSavingDay(null);
     }
   }, [user, completedDays]);
@@ -275,6 +329,124 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       }
     });
   };
+
+  const currentDay = data?.day ?? null;
+  const readingCount = data?.readings.length ?? 0;
+
+  // Scroll to complete: watch a sentinel at the end of the displayed reading passages.
+  useEffect(() => {
+    if (!user || progressLoadedFor !== user.id) return;
+    if (currentDay === null || loading || error || readingCount === 0) return;
+    if (completedDaysRef.current.includes(currentDay)) return;
+    const key = `${user.id}:${currentDay}`;
+    if (autoCompletedKeysRef.current.has(key)) return;
+
+    const sentinel = readingEndSentinelRef.current;
+    const readingContainer = readingContentRef.current;
+    if (!sentinel || !readingContainer || typeof IntersectionObserver === 'undefined') return;
+
+    let cancelled = false;
+    let observer: IntersectionObserver | null = null;
+    let scrollEl: HTMLElement | null = null;
+    let shortTimer: number | null = null;
+    let hasScrolledDown = false;
+    let isIntersectingNow = false;
+    let lastScrollTop = 0;
+
+    const clearShortTimer = () => {
+      if (shortTimer !== null) {
+        window.clearTimeout(shortTimer);
+        shortTimer = null;
+      }
+    };
+
+    const triggerComplete = () => {
+      clearShortTimer();
+      if (cancelled) return;
+      if (completedDaysRef.current.includes(currentDay)) return;
+      if (autoCompletedKeysRef.current.has(key)) return;
+      observer?.disconnect();
+      markDayCompleted(currentDay);
+    };
+
+    const getViewportBounds = (el: HTMLElement | null) => {
+      if (!el || el === document.documentElement || el === document.body) {
+        return { top: 0, bottom: window.innerHeight, height: window.innerHeight };
+      }
+      const rect = el.getBoundingClientRect();
+      return { top: rect.top, bottom: rect.bottom, height: rect.height };
+    };
+
+    const onScroll = () => {
+      const currentTop = scrollEl ? scrollEl.scrollTop : window.scrollY;
+      if (currentTop > lastScrollTop + 8) {
+        hasScrolledDown = true;
+      }
+      lastScrollTop = currentTop;
+      if (hasScrolledDown && isIntersectingNow) {
+        triggerComplete();
+      }
+    };
+
+    const setup = async () => {
+      const ionContent = readingTopRef.current?.closest('ion-content') as (HTMLElement & { getScrollElement?: () => Promise<HTMLElement> }) | null;
+      if (ionContent?.getScrollElement) {
+        try {
+          scrollEl = await ionContent.getScrollElement();
+        } catch {
+          scrollEl = null;
+        }
+      }
+      if (cancelled) return;
+
+      const rootEl = scrollEl && scrollEl !== document.documentElement && scrollEl !== document.body
+        ? scrollEl
+        : null;
+      const scrollTarget: EventTarget = rootEl ?? window;
+      lastScrollTop = rootEl ? rootEl.scrollTop : window.scrollY;
+
+      const viewport = getViewportBounds(rootEl);
+      const readingRect = readingContainer.getBoundingClientRect();
+      const sentinelRect = sentinel.getBoundingClientRect();
+      const readingFitsViewport = readingRect.height <= viewport.height;
+      const visibleOnLoad = sentinelRect.top <= viewport.bottom + 4 && lastScrollTop <= 8;
+
+      scrollTarget.addEventListener('scroll', onScroll, { passive: true });
+
+      observer = new IntersectionObserver(
+        (entries) => {
+          const entry = entries[0];
+          if (!entry) return;
+          isIntersectingNow = entry.isIntersecting;
+          if (!isIntersectingNow) {
+            clearShortTimer();
+            return;
+          }
+          if (hasScrolledDown) {
+            triggerComplete();
+            return;
+          }
+          if (readingFitsViewport && visibleOnLoad && shortTimer === null) {
+            shortTimer = window.setTimeout(triggerComplete, 2000);
+          }
+        },
+        { root: rootEl, threshold: 0.1 }
+      );
+      observer.observe(sentinel);
+    };
+
+    setup();
+
+    return () => {
+      cancelled = true;
+      clearShortTimer();
+      observer?.disconnect();
+      const rootEl = scrollEl && scrollEl !== document.documentElement && scrollEl !== document.body
+        ? scrollEl
+        : null;
+      (rootEl ?? window).removeEventListener('scroll', onScroll);
+    };
+  }, [user, progressLoadedFor, currentDay, loading, error, readingCount, lang, markDayCompleted]);
 
   const version = lang === 'ml' ? 'poc' : 'nrsvue';
   const ml = lang === 'ml';
@@ -810,7 +982,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         </section>
       )}
 
-        <div className="divide-y divide-gray-700">
+        <div ref={readingContentRef} className="divide-y divide-gray-700">
           {loading && !data && (
             <div className="p-6 text-center">
               <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-yellow-400 mx-auto"></div>
@@ -840,6 +1012,9 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               </div>
             );
           })}
+          {data && !error && data.readings.length > 0 && (
+            <div ref={readingEndSentinelRef} aria-hidden="true" className="h-1 w-full !border-t-0" />
+          )}
         </div>
 
         {data && (
