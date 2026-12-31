@@ -1,0 +1,535 @@
+/* ==========================================================================
+   Reading Font Size, Verse Selection/Highlight, & Light/Dark Theme Styles
+   Works across default UI, Liquid Glass (?ui=ios), and M3 Expressive (?ui=android)
+   ========================================================================== */
+
+:root {
+  --selah-reading-font-size: 1.05rem;
+  --selah-reading-font-size-ml: 1.1rem;
+  --selah-reading-line-height: 1.65;
+  --selah-reading-line-height-ml: 2.05;
+}
+
+/* Reading text sizing (full reading view + home excerpt + saved verses) */
+.selah-reading-text {
+  font-size: var(--selah-reading-font-size, 1.05rem);
+  line-height: var(--selah-reading-line-height, 1.65);
+}
+
+.selah-reading-text[lang='ml'],
+.selah-reading-text.is-ml {
+  font-size: var(--selah-reading-font-size-ml, 1.1rem);
+  line-height: var(--selah-reading-line-height-ml, 2.05);
+}
+
+.selah-reading-excerpt {
+  font-size: var(--selah-reading-font-size, 1.05rem);
+  line-height: var(--selah-reading-line-height, 1.65);
+}
+
+.selah-reading-excerpt[lang='ml'] {
+  font-size: var(--selah-reading-font-size-ml, 1.1rem);
+  line-height: var(--selah-reading-line-height-ml, 2.05);
+}
+
+/* Verse highlight & selection states */
+.selah-verse {
+  border-radius: 0.5rem;
+  padding: 0.25rem 0.6rem 0.25rem 0.75rem;
+  margin-left: -0.5rem;
+  margin-right: -0.5rem;
+  transition: background-color 150ms ease, box-shadow 150ms ease;
+  cursor: pointer;
+}
+
+.selah-verse:focus-visible {
+  outline: 2px solid #f0b35e;
+  outline-offset: 2px;
+}
+
+.selah-verse:hover {
+  background-color: rgba(240, 179, 94, 0.08);
+}
+
+.selah-verse.is-bookmarked {
+  background-color: rgba(216, 132, 36, 0.16);
+  box-shadow: inset 3px 0 0 #d88424;
+}
+
+.selah-verse.is-selected {
+  background-color: rgba(240, 179, 94, 0.28);
+  box-shadow: inset 3px 0 0 #f0b35e;
+}
+
+.selah-verse.is-flash {
+  animation: selah-verse-flash 1.6s ease-out;
+}
+
+@keyframes selah-verse-flash {
+  0% { background-color: rgba(240, 179, 94, 0.52); }
+  100% { background-color: rgba(240, 179, 94, 0.12); }
+}
+
+/* Light mode verse highlights */
+html:not(.dark) .selah-verse:hover {
+  background-color: rgba(216, 132, 36, 0.1);
+}
+
+html:not(.dark) .selah-verse.is-bookmarked {
+  background-color: rgba(216, 132, 36, 0.16);
+  box-shadow: inset 3px 0 0 #b86a1c;
+}
+
+html:not(.dark) .selah-verse.is-selected {
+  background-color: rgba(216, 132, 36, 0.28);
+  box-shadow: inset 3px 0 0 #b86a1c;
+}
+
+/* Floating verse action bar (Copy / Save / Clear) */
+.selah-verse-bar {
+  background-color: rgba(32, 39, 46, 0.96);
+  border: 1px solid rgba(240, 179, 94, 0.45);
+  color: #f6f1e8;
+  box-shadow: 0 18px 40px -12px rgba(0, 0, 0, 0.6);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  backdrop-filter: blur(18px) saturate(160%);
+}
+
+html:not(.dark) .selah-verse-bar {
+  background-color: rgba(255, 252, 245, 0.96);
+  border-color: rgba(184, 106, 28, 0.45);
+  color: #2b343d;
+  box-shadow: 0 14px 36px -10px rgba(43, 52, 61, 0.24);
+}
+
+html.design-liquid-glass .selah-verse-bar {
+  background-color: var(--lg-bg-elevated);
+  background-image: var(--lg-sheen);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  backdrop-filter: var(--lg-blur-heavy);
+  border-color: var(--lg-border-accent);
+  border-radius: 26px;
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    inset 0 -1px 0 var(--lg-specular-bottom),
+    var(--lg-shadow-floating);
+}
+
+html.design-m3-expressive .selah-verse-bar {
+  background-color: var(--m3-surface-container-high);
+  color: var(--m3-on-surface);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--m3-outline-variant);
+  border-radius: 28px;
+  box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.28);
+}
+
+/* Display popover (Aa / Theme controls) */
+html.design-liquid-glass .selah-display-panel {
+  background-color: var(--lg-bg-elevated);
+  background-image: var(--lg-sheen);
+  -webkit-backdrop-filter: var(--lg-blur-heavy);
+  backdrop-filter: var(--lg-blur-heavy);
+  border-color: var(--lg-border-strong);
+  border-radius: 22px;
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    var(--lg-shadow-floating);
+}
+
+html.design-m3-expressive .selah-display-panel {
+  background-color: var(--m3-surface-container-high);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--m3-outline-variant);
+  border-radius: 24px;
+  box-shadow: 0 10px 26px -8px rgba(0, 0, 0, 0.28);
+}
+
+/* Light mode polish for Liquid Glass & M3E platform tokens */
+html.design-liquid-glass:not(.dark) .selah-header,
+html.design-liquid-glass:not(.dark) ion-header,
+html.design-liquid-glass:not(.dark) ion-toolbar::part(background) {
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.55) 0%,
+    rgba(255, 255, 255, 0.1) 100%
+  );
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.9),
+    0 6px 20px -12px rgba(43, 52, 61, 0.18);
+}
+
+html.design-liquid-glass:not(.dark) .selah-card-interactive:hover {
+  box-shadow:
+    inset 0 1px 0 var(--lg-specular-top),
+    0 14px 28px -12px rgba(43, 52, 61, 0.2);
+}
+
+html.design-liquid-glass:not(.dark) .selah-segmented {
+  box-shadow: inset 0 1px 2px rgba(43, 52, 61, 0.08);
+}
+
+html.design-liquid-glass:not(.dark) .selah-segmented-active {
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.65),
+    0 2px 8px rgba(43, 52, 61, 0.14);
+}
+
+html.design-liquid-glass:not(.dark) .reading-calendar .reading-calendar-day.is-selected {
+  box-shadow: 0 0 0 2px #b86a1c, inset 0 1px 0 var(--lg-specular-top);
+}
+
+html.design-liquid-glass:not(.dark) .reading-calendar .reading-calendar-day.is-completed {
+  background-color: #16a34a;
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+html.design-m3-expressive:not(.dark) .selah-segmented-active {
+  box-shadow: inset 0 0 0 1px rgba(184, 106, 28, 0.35);
+}
+
+html.design-m3-expressive:not(.dark) .reading-calendar .reading-calendar-day.is-selected {
+  box-shadow: 0 0 0 2px #b86a1c;
+}
+
+html.design-m3-expressive:not(.dark) .selah-progress-circle.is-completed {
+  background-color: #dcfce7;
+  border-color: #16a34a;
+}
+
+html.design-m3-expressive:not(.dark) .selah-floating-bar {
+  box-shadow: 0 10px 24px -6px rgba(43, 52, 61, 0.18);
+}
+
+html.design-m3-expressive:not(.dark) .selah-floating-pill {
+  box-shadow: 0 6px 16px -4px rgba(43, 52, 61, 0.18);
+}
+
+html.design-m3-expressive:not(.dark) .selah-modal-panel,
+html.design-m3-expressive:not(.dark) ion-modal::part(content) {
+  box-shadow: 0 14px 36px -10px rgba(43, 52, 61, 0.22);
+}
+
+html.design-m3-expressive:not(.dark) .selah-popover,
+html.design-m3-expressive:not(.dark) .selah-toast {
+  box-shadow: 0 10px 26px -8px rgba(43, 52, 61, 0.18) !important;
+}
+
+/* ==========================================================================
+   LIGHT MODE PALETTE (html:not(.dark))
+   Warm ivory & parchment surfaces paired with logo charcoal (#2B343D)
+   and high-contrast amber (#9A520C / #B86A1C)
+   ========================================================================== */
+html:not(.dark) {
+  --selah-light-bg: #fbf8f2;
+  --selah-light-surface: #fffcf5;
+  --selah-light-surface-alt: #f3ece0;
+  --selah-light-inset: #efe7d9;
+  --selah-light-border: #e0d7c8;
+  --selah-light-border-strong: #cfc3b0;
+  --selah-light-text: #2b343d;
+  --selah-light-text-muted: #596169;
+  --selah-light-text-subtle: #6e757c;
+  --selah-light-accent: #9a520c;
+  --selah-light-accent-bright: #b86a1c;
+}
+
+html:not(.dark) body {
+  background-color: var(--selah-light-bg);
+  color: var(--selah-light-text);
+}
+
+html:not(.dark) ion-content {
+  --background: var(--selah-light-bg);
+  --color: var(--selah-light-text);
+  color: var(--selah-light-text);
+}
+
+/* Default (non-platform-themed) light surfaces */
+html:not(.dark):not(.design-liquid-glass):not(.design-m3-expressive) .selah-header {
+  background-color: rgba(255, 252, 245, 0.96);
+  border-bottom: 1px solid var(--selah-light-border);
+  box-shadow: 0 2px 10px -4px rgba(43, 52, 61, 0.08);
+}
+
+html:not(.dark):not(.design-liquid-glass):not(.design-m3-expressive) .selah-bottom-nav {
+  background-color: rgba(255, 252, 245, 0.96);
+  border-top-color: var(--selah-light-border);
+}
+
+html:not(.dark):not(.design-liquid-glass):not(.design-m3-expressive) .selah-card {
+  background-color: var(--selah-light-surface);
+  border-color: var(--selah-light-border);
+  box-shadow: 0 2px 10px -4px rgba(43, 52, 61, 0.08);
+}
+
+html:not(.dark):not(.design-liquid-glass):not(.design-m3-expressive) .selah-floating-bar,
+html:not(.dark):not(.design-liquid-glass):not(.design-m3-expressive) .selah-floating-pill,
+html:not(.dark):not(.design-liquid-glass):not(.design-m3-expressive) .selah-modal-panel,
+html:not(.dark):not(.design-liquid-glass):not(.design-m3-expressive) .selah-display-panel {
+  background-color: var(--selah-light-surface);
+  border-color: var(--selah-light-border-strong);
+  box-shadow: 0 12px 30px -10px rgba(43, 52, 61, 0.2);
+}
+
+html:not(.dark):not(.design-liquid-glass):not(.design-m3-expressive) .selah-toast {
+  background-color: var(--selah-light-surface) !important;
+  color: var(--selah-light-text) !important;
+  border: 1px solid var(--selah-light-border-strong) !important;
+}
+
+/* Bottom nav text colors in default light mode */
+html:not(.dark):not(.design-liquid-glass):not(.design-m3-expressive) .selah-bottom-nav-item {
+  color: #626970;
+}
+html:not(.dark):not(.design-liquid-glass):not(.design-m3-expressive) .selah-bottom-nav-item:hover {
+  color: #2b343d;
+}
+html:not(.dark):not(.design-liquid-glass):not(.design-m3-expressive) .selah-bottom-nav-item.is-active {
+  color: var(--selah-light-accent);
+}
+
+/* Surfaces & neutral grays for light mode across readings, nav, settings, modals & general pages */
+html:not(.dark) .bg-gray-800,
+html:not(.dark) .bg-gray-800\/95,
+html:not(.dark) .bg-gray-800\/90,
+html:not(.dark) .bg-gray-800\/80,
+html:not(.dark) .bg-gray-800\/60,
+html:not(.dark) .bg-gray-800\/50,
+html:not(.dark) .bg-zinc-800 {
+  background-color: var(--selah-light-surface);
+}
+
+html:not(.dark) .bg-gray-900,
+html:not(.dark) .bg-gray-900\/95,
+html:not(.dark) .bg-gray-900\/80,
+html:not(.dark) .bg-gray-900\/60,
+html:not(.dark) .bg-gray-900\/50,
+html:not(.dark) .bg-gray-950,
+html:not(.dark) .bg-zinc-900 {
+  background-color: var(--selah-light-inset);
+}
+
+html:not(.dark) .bg-gray-700,
+html:not(.dark) .bg-gray-700\/80,
+html:not(.dark) .bg-gray-700\/60,
+html:not(.dark) .bg-gray-700\/50,
+html:not(.dark) .bg-zinc-700 {
+  background-color: var(--selah-light-surface-alt);
+}
+
+html:not(.dark) .hover\:bg-gray-700:hover,
+html:not(.dark) .hover\:bg-gray-700\/60:hover,
+html:not(.dark) .hover\:bg-gray-700\/50:hover,
+html:not(.dark) .hover\:bg-gray-600:hover {
+  background-color: #e8dfd0;
+}
+
+/* Neutral borders in light mode */
+html:not(.dark) .border-gray-700,
+html:not(.dark) .border-gray-700\/80,
+html:not(.dark) .border-gray-700\/50,
+html:not(.dark) .border-gray-800 {
+  border-color: var(--selah-light-border);
+}
+
+html:not(.dark) .border-gray-600,
+html:not(.dark) .border-gray-600\/80,
+html:not(.dark) .border-gray-500 {
+  border-color: var(--selah-light-border-strong);
+}
+
+html:not(.dark) .divide-gray-700 > :not([hidden]) ~ :not([hidden]),
+html:not(.dark) .divide-gray-700\/80 > :not([hidden]) ~ :not([hidden]) {
+  border-color: var(--selah-light-border);
+}
+
+/* Text colors in light mode (exclude solid colored buttons/badges that intentionally use white text) */
+html:not(.dark) .text-white:not(.bg-blue-600):not(.bg-blue-700):not(.bg-green-600):not(.bg-green-700):not(.bg-red-600):not(.bg-red-700):not(.bg-red-900):not(.bg-orange-500):not(.bg-orange-600):not(.is-completed):not([style*='background-color']),
+html:not(.dark) .text-gray-100:not(.bg-blue-600):not(.bg-green-600):not(.bg-red-600):not(.bg-red-900),
+html:not(.dark) .text-gray-200:not(.bg-blue-600):not(.bg-green-600):not(.bg-red-600) {
+  color: var(--selah-light-text);
+}
+
+html:not(.dark) .text-gray-300:not(.bg-blue-600):not(.bg-green-600) {
+  color: #3f4852;
+}
+
+html:not(.dark) .text-gray-400 {
+  color: var(--selah-light-text-muted);
+}
+
+html:not(.dark) .text-gray-500 {
+  color: var(--selah-light-text-subtle);
+}
+
+/* Preserve white text inside solid colored buttons/badges */
+html:not(.dark) .bg-blue-600,
+html:not(.dark) .bg-blue-700,
+html:not(.dark) .bg-green-600,
+html:not(.dark) .bg-green-700,
+html:not(.dark) .bg-red-600,
+html:not(.dark) .bg-red-700,
+html:not(.dark) .bg-red-900,
+html:not(.dark) .bg-orange-500,
+html:not(.dark) .bg-orange-600 {
+  color: #ffffff;
+}
+
+html:not(.dark) .bg-blue-600 .text-white,
+html:not(.dark) .bg-blue-600 .text-blue-200,
+html:not(.dark) .bg-green-600 .text-white,
+html:not(.dark) .bg-red-600 .text-white,
+html:not(.dark) .bg-red-900 .text-white,
+html:not(.dark) .bg-red-900 .text-gray-100 {
+  color: #ffffff;
+}
+
+/* High-contrast warm amber text accents in light mode */
+html:not(.dark) .text-yellow-300,
+html:not(.dark) .text-yellow-400,
+html:not(.dark) .text-yellow-500 {
+  color: var(--selah-light-accent);
+}
+
+html:not(.dark) .text-yellow-200 {
+  color: #7d4109;
+}
+
+html:not(.dark) .hover\:text-yellow-400:hover,
+html:not(.dark) .hover\:text-yellow-300:hover,
+html:not(.dark) .hover\:text-yellow-200:hover {
+  color: #7d4109;
+}
+
+html:not(.dark) .hover\:text-white:hover:not(.bg-blue-600):not(.bg-green-600):not(.bg-red-600) {
+  color: #171c21;
+}
+
+/* Soft tinted status/info banners in light mode */
+html:not(.dark) .bg-blue-900\/40 {
+  background-color: #eff6ff;
+  border-color: #93c5fd;
+}
+
+html:not(.dark) .text-blue-200 {
+  color: #1e40af;
+}
+
+html:not(.dark) .bg-green-600\/20 {
+  background-color: #dcfce7;
+}
+
+html:not(.dark) .text-green-300,
+html:not(.dark) .text-green-400 {
+  color: #166534;
+}
+
+html:not(.dark) .bg-yellow-500\/10,
+html:not(.dark) .bg-yellow-500\/15,
+html:not(.dark) .bg-yellow-500\/20 {
+  background-color: rgba(216, 132, 36, 0.14);
+}
+
+html:not(.dark) .bg-orange-500\/15 {
+  background-color: rgba(234, 88, 12, 0.12);
+}
+
+html:not(.dark) .text-orange-300,
+html:not(.dark) .text-orange-400 {
+  color: #9a3412;
+}
+
+html:not(.dark) .text-red-400 {
+  color: #b91c1c;
+}
+
+/* Primary yellow/amber buttons stay crisp and legible in light mode */
+html:not(.dark) .bg-yellow-500 {
+  background-color: #e9a24a;
+  color: #20272e;
+}
+
+html:not(.dark) .selah-segmented-active {
+  color: #20272e;
+}
+
+/* Calendar light mode polish */
+html:not(.dark) .reading-calendar .reading-calendar-day:not(.is-completed) {
+  background-color: var(--selah-light-surface);
+  border-color: var(--selah-light-border);
+  color: var(--selah-light-text);
+}
+
+html:not(.dark) .reading-calendar .reading-calendar-day.is-completed {
+  background-color: #16a34a;
+  border-color: #15803d;
+  color: #ffffff;
+}
+
+html:not(.dark) .reading-calendar .reading-calendar-day.is-today:not(.is-completed) {
+  border-color: #b86a1c;
+}
+
+html:not(.dark) .reading-calendar .reading-calendar-arrow {
+  background-color: var(--selah-light-surface);
+  border-color: var(--selah-light-border);
+  color: var(--selah-light-accent);
+}
+
+/* Floating progress circle in light mode */
+html:not(.dark) .selah-progress-circle {
+  background-color: rgba(255, 252, 245, 0.96);
+  border-color: var(--selah-light-border-strong);
+  color: var(--selah-light-text);
+  box-shadow: 0 8px 20px -6px rgba(43, 52, 61, 0.22);
+}
+
+html:not(.dark) .selah-progress-circle.is-completed {
+  background-color: #dcfce7;
+  border-color: #16a34a;
+}
+
+html:not(.dark) .selah-progress-circle svg path {
+  stroke: #15803d;
+}
+
+/* Native form inputs & selects in light mode */
+html:not(.dark) input,
+html:not(.dark) select,
+html:not(.dark) textarea {
+  color: var(--selah-light-text);
+}
+
+html:not(.dark) input::placeholder,
+html:not(.dark) textarea::placeholder {
+  color: #7c8288;
+}
+
+/* Announcement border in light mode */
+html:not(.dark) section[aria-label='Bible in a Year announcement'] {
+  background-color: var(--selah-light-surface);
+  border-color: rgba(184, 106, 28, 0.42);
+}
+
+/* Progress bar track */
+html:not(.dark) .bg-gray-700.rounded-full {
+  background-color: #e4dbcc;
+}
+
+/* Modal header & backdrop */
+html:not(.dark) .selah-modal-header {
+  background-color: var(--selah-light-surface);
+  border-bottom-color: var(--selah-light-border);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .selah-verse,
+  .selah-verse.is-flash {
+    transition: none !important;
+    animation: none !important;
+  }
+}

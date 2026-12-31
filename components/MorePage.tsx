@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import AuthModal from './auth/AuthModal';
+import { FontSizeStepper, ThemeSegmentedControl } from './dashboard/ReadingDisplayControls';
 
 interface MorePageProps {
   navigate: (path: string) => void;
@@ -66,9 +67,39 @@ const MorePage: React.FC<MorePageProps> = ({ navigate }) => {
     .map((part) => part[0]?.toUpperCase() || '')
     .join('');
 
+  const readingAndAppearanceCard = (
+    <section className="selah-card space-y-4 rounded-xl border border-gray-700 bg-gray-800 p-4">
+      <h2 className="text-sm font-bold uppercase tracking-wide text-gray-400">
+        Reading &amp; Appearance
+      </h2>
+      <div>
+        <p className="mb-2 text-sm font-medium text-gray-200">Appearance</p>
+        <ThemeSegmentedControl />
+      </div>
+      <div className="border-t border-gray-700/80 pt-3.5">
+        <FontSizeStepper showPreview />
+      </div>
+    </section>
+  );
+
+  const savedVersesItem = (
+    <MenuItem
+      label="Saved Verses"
+      description={user ? 'Your bookmarked verses across devices' : 'Your verses saved on this device'}
+      onClick={() => navigate('/saved-verses')}
+      icon={
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
+        </svg>
+      }
+    />
+  );
+
   return (
     <div className="mx-auto max-w-lg space-y-4">
       <h1 className="text-2xl font-bold text-yellow-400">More</h1>
+
+      {readingAndAppearanceCard}
 
       {user ? (
         <>
@@ -83,6 +114,7 @@ const MorePage: React.FC<MorePageProps> = ({ navigate }) => {
           </section>
 
           <section className="selah-card divide-y divide-gray-700/80 overflow-hidden rounded-xl border border-gray-700 bg-gray-800">
+            {savedVersesItem}
             <MenuItem
               label="Profile"
               description="Update your name or manage your account"
@@ -195,6 +227,7 @@ const MorePage: React.FC<MorePageProps> = ({ navigate }) => {
           </section>
 
           <section className="selah-card divide-y divide-gray-700/80 overflow-hidden rounded-xl border border-gray-700 bg-gray-800">
+            {savedVersesItem}
             <MenuItem
               label="Support"
               description="Get help or report an issue"

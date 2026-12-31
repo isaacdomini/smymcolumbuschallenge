@@ -13,14 +13,19 @@ import '@ionic/react/css/typography.css';
 import '@ionic/react/css/padding.css';
 
 // --- THIS IS THE CORRECTED PATH ---
-/* Import Ionic dark theme */
-import '@ionic/react/css/palettes/dark.always.css';
+/* Import Ionic dark theme (class-based so light/dark/system toggle works) */
+import '@ionic/react/css/palettes/dark.class.css';
 // ----------------------------------
 
 /* Platform-adaptive design tokens (Apple Liquid Glass / Android Material 3 Expressive) */
 import './theme/platform-design.css';
+import './theme/reading-and-theme.css';
 import { applyPlatformDesign } from './utils/platformDesign';
+import { initTheme } from './utils/theme';
+import { initReadingFontSize } from './utils/readingFontSize';
 applyPlatformDesign();
+initTheme();
+initReadingFontSize();
 
 /* Initialize Ionic */
 import { setupIonicReact } from '@ionic/react';
