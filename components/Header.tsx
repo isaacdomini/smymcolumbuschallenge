@@ -1,9 +1,8 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import { usePushNotifications } from '../hooks/usePushNotifications';
 import AuthModal from './auth/AuthModal';
 import GroupSelector from './GroupSelector';
-import { ICONS } from '../constants';
 import Tooltip from './ui/Tooltip';
 import { storage } from '../utils/storage';
 import { Capacitor } from '@capacitor/core';
@@ -15,12 +14,10 @@ interface HeaderProps {
 }
 
 const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate }) => {
-    const { user, logout } = useAuth();
+    const { user } = useAuth();
     const [isAuthModalOpen, setAuthModalOpen] = useState(false);
     const { isSupported, isSubscribed, notificationPermission, subscribeToPush } = usePushNotifications();
     const [showPushPopup, setShowPushPopup] = useState(false);
-    const [isProfileMenuOpen, setProfileMenuOpen] = useState(false);
-    const profileMenuRef = useRef<HTMLDivElement>(null);
 
     useEffect(() => {
         // Show popup if:
@@ -42,18 +39,6 @@ const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate })
             setShowPushPopup(false);
         }
     }, [user, isSupported, notificationPermission]);
-
-    useEffect(() => {
-        const handleClickOutside = (event: MouseEvent) => {
-            if (profileMenuRef.current && !profileMenuRef.current.contains(event.target as Node)) {
-                setProfileMenuOpen(false);
-            }
-        };
-        document.addEventListener('mousedown', handleClickOutside);
-        return () => {
-            document.removeEventListener('mousedown', handleClickOutside);
-        };
-    }, []);
 
     const handleDismissPopup = () => {
         setShowPushPopup(false);
@@ -123,60 +108,6 @@ const Header: React.FC<HeaderProps> = ({ challengeName, onLogoClick, navigate })
                                         )}
                                     </div>
                                 )}
-                                <div className="relative" ref={profileMenuRef}>
-                                    <button onClick={() => setProfileMenuOpen(!isProfileMenuOpen)} className="flex items-center space-x-2 cursor-pointer">
-                                        <span className="hidden sm:inline text-gray-300">{user.name}</span>
-                                        <div className="selah-chip p-2 bg-gray-700 rounded-full">{ICONS.user}</div>
-                                    </button>
-                                    {isProfileMenuOpen && (
-                                        <div className="selah-popover absolute top-full right-0 mt-2 w-48 bg-gray-700 rounded-md shadow-lg z-50 overflow-hidden">
-                                            <button
-                                                onClick={() => {
-                                                    navigate('/profile');
-                                                    setProfileMenuOpen(false);
-                                                }}
-                                                className="block w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-gray-600"
-                                            >
-                                                Profile
-                                            </button>
-                                            <button
-                                                onClick={() => {
-                                                    navigate('/profile#passkeys');
-                                                    setProfileMenuOpen(false);
-                                                }}
-                                                className="block w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-gray-600"
-                                            >
-                                                Passkeys
-                                            </button>
-                                            {user.isAdmin && (
-                                                <button
-                                                    onClick={() => {
-                                                        navigate('/admin');
-                                                        setProfileMenuOpen(false);
-                                                    }}
-                                                    className="block w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-gray-600"
-                                                >
-                                                    Admin Dashboard
-                                                </button>
-                                            )}
-                                            <button
-                                                onClick={() => {
-                                                    navigate('/support');
-                                                    setProfileMenuOpen(false);
-                                                }}
-                                                className="block w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-gray-600"
-                                            >
-                                                Support
-                                            </button>
-                                            <button
-                                                onClick={logout}
-                                                className="block w-full text-left px-4 py-2 text-sm text-gray-300 hover:bg-gray-600"
-                                            >
-                                                Logout
-                                            </button>
-                                        </div>
-                                    )}
-                                </div>
                             </>
                         ) : (
                             <>
