@@ -2,25 +2,29 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useReadingFontSize } from '../../utils/readingFontSize';
 import { ThemePreference, useThemePreference } from '../../utils/theme';
 
+const SunIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="4" />
+    <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
+  </svg>
+);
+
+const MoonIcon: React.FC<{ size?: number }> = ({ size = 14 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+  </svg>
+);
+
 const THEME_OPTIONS: { value: ThemePreference; label: string; icon: React.ReactNode }[] = [
   {
     value: 'light',
     label: 'Light',
-    icon: (
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <circle cx="12" cy="12" r="4" />
-        <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41" />
-      </svg>
-    ),
+    icon: <SunIcon />,
   },
   {
     value: 'dark',
     label: 'Dark',
-    icon: (
-      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-        <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
-      </svg>
-    ),
+    icon: <MoonIcon />,
   },
   {
     value: 'system',
@@ -214,6 +218,56 @@ const ReadingDisplayControls: React.FC<ReadingDisplayControlsProps> = ({ onFontS
           </div>
         </div>
       )}
+    </div>
+  );
+};
+
+export const HeaderQuickControls: React.FC = () => {
+  const { resolvedTheme, toggleTheme } = useThemePreference();
+  const { fontSizeStep, minStep, maxStep, decreaseFontSize, increaseFontSize } = useReadingFontSize();
+  const isDark = resolvedTheme === 'dark';
+  const atMin = fontSizeStep <= minStep;
+  const atMax = fontSizeStep >= maxStep;
+
+  return (
+    <div className="flex items-center gap-1 min-[360px]:gap-1.5 shrink-0">
+      <div
+        className="selah-header-tool-group inline-flex items-center overflow-hidden"
+        role="group"
+        aria-label="Reading text size"
+      >
+        <button
+          type="button"
+          onClick={decreaseFontSize}
+          disabled={atMin}
+          aria-label="Decrease reading text size"
+          title={atMin ? 'Minimum text size' : 'Decrease text size'}
+          className="selah-header-tool-btn inline-flex h-8 w-7 sm:h-9 sm:w-9 items-center justify-center text-[12px] sm:text-[13px] font-bold leading-none tracking-tight"
+        >
+          A−
+        </button>
+        <span className="selah-header-tool-divider h-4 w-px shrink-0" aria-hidden="true" />
+        <button
+          type="button"
+          onClick={increaseFontSize}
+          disabled={atMax}
+          aria-label="Increase reading text size"
+          title={atMax ? 'Maximum text size' : 'Increase text size'}
+          className="selah-header-tool-btn inline-flex h-8 w-7 sm:h-9 sm:w-9 items-center justify-center text-[13px] sm:text-sm font-bold leading-none tracking-tight"
+        >
+          A+
+        </button>
+      </div>
+
+      <button
+        type="button"
+        onClick={toggleTheme}
+        aria-label={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        title={isDark ? 'Switch to light mode' : 'Switch to dark mode'}
+        className="selah-header-tool-group selah-header-tool-btn inline-flex h-8 w-8 sm:h-9 sm:w-9 shrink-0 items-center justify-center"
+      >
+        {isDark ? <SunIcon size={16} /> : <MoonIcon size={16} />}
+      </button>
     </div>
   );
 };
