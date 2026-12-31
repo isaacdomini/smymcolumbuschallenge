@@ -75,6 +75,33 @@ export function validateSavedVerseInput(raw: unknown): SavedVerseInput | null {
   return { dayNumber, lang, bookId, bookName, chapter, verseStart, verseEnd, reference, text, highlightColor };
 }
 
+export function partitionMergeBatch(rawList: unknown[], maxBatch = 500): {
+  valid: SavedVerseInput[];
+  acceptedKeys: string[];
+  rejectedCount: number;
+  truncatedCount: number;
+} {
+  const batch = rawList.slice(0, maxBatch);
+  const truncatedCount = Math.max(0, rawList.length - maxBatch);
+  const valid: SavedVerseInput[] = [];
+  const acceptedKeys: string[] = [];
+  let rejectedCount = 0;
+
+  for (const item of batch) {
+    const parsed = validateSavedVerseInput(item);
+    if (parsed) {
+      valid.push(parsed);
+      acceptedKeys.push(
+        `${parsed.dayNumber}:${parsed.lang}:${parsed.bookId}:${parsed.chapter}:${parsed.verseStart}-${parsed.verseEnd}`
+      );
+    } else {
+      rejectedCount++;
+    }
+  }
+
+  return { valid, acceptedKeys, rejectedCount, truncatedCount };
+}
+
 export async function listSavedVerses(userId: string, dayNumber?: number): Promise<SavedVerseRow[]> {
   if (dayNumber !== undefined) {
     const result = await pool.query(

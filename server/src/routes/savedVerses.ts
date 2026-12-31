@@ -4,6 +4,7 @@ import {
   deleteSavedVerse,
   listSavedVerses,
   mergeSavedVerses,
+  partitionMergeBatch,
   upsertSavedVerse,
   validateSavedVerseInput,
 } from '../services/savedVerses.js';
@@ -52,12 +53,9 @@ router.post('/bible-reading/bookmarks/merge', authenticateToken, async (req: Req
     if (!Array.isArray(rawList)) {
       return res.status(400).json({ error: 'bookmarks must be an array' });
     }
-    const valid = rawList
-      .slice(0, MAX_MERGE_BATCH)
-      .map(validateSavedVerseInput)
-      .filter((item): item is NonNullable<typeof item> => item !== null);
+    const { valid, acceptedKeys, rejectedCount, truncatedCount } = partitionMergeBatch(rawList, MAX_MERGE_BATCH);
     const { bookmarks, mergedCount } = await mergeSavedVerses(req.user!.id, valid);
-    return res.json({ bookmarks, mergedCount });
+    return res.json({ bookmarks, mergedCount, acceptedKeys, rejectedCount, truncatedCount });
   } catch (err) {
     console.error('Merge saved verses error:', err);
     return res.status(500).json({ error: 'Internal server error' });

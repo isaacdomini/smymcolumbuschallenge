@@ -84,10 +84,38 @@ export interface VerseGroup {
   bookName: string;
   chapter: number;
   verses: SelectedVerse[];
-  verseStart: number;
-  verseEnd: number;
   reference: string;
   text: string;
+}
+
+function dedupeAndSortVerses(verses: SelectedVerse[]): SelectedVerse[] {
+  const byNum = new Map<number, SelectedVerse>();
+  for (const v of verses) {
+    if (!byNum.has(v.verse)) byNum.set(v.verse, v);
+  }
+  return Array.from(byNum.values()).sort((a, b) => a.verse - b.verse);
+}
+
+/**
+ * Splits verses from the same (dayNumber, lang, bookId, chapter) into
+ * contiguous runs so gapped selections never include unselected verses.
+ */
+export function splitContiguousVerseRuns(verses: SelectedVerse[]): SelectedVerse[][] {
+  const sorted = dedupeAndSortVerses(verses);
+  if (sorted.length === 0) return [];
+
+  const runs: SelectedVerse[][] = [[sorted[0]]];
+  for (let i = 1; i < sorted.length; i++) {
+    const current = sorted[i];
+    const currentRun = runs[runs.length - 1];
+    const prev = currentRun[currentRun.length - 1];
+    if (current.verse === prev.verse + 1) {
+      currentRun.push(current);
+    } else {
+      runs.push([current]);
+    }
+  }
+  return runs;
 }
 
 /**
@@ -106,7 +134,7 @@ export function groupSelectedVerses(selected: SelectedVerse[]): VerseGroup[] {
   }
 
   return order.map(key => {
-    const verses = [...byKey.get(key)!].sort((a, b) => a.verse - b.verse);
+    const verses = dedupeAndSortVerses(byKey.get(key)!);
     const first = verses[0];
     const nums = verses.map(v => v.verse);
     return {
@@ -116,8 +144,6 @@ export function groupSelectedVerses(selected: SelectedVerse[]): VerseGroup[] {
       bookName: first.bookName,
       chapter: first.chapter,
       verses,
-      verseStart: Math.min(...nums),
-      verseEnd: Math.max(...nums),
       reference: formatVerseReference(first.bookName, first.chapter, nums),
       text: verses.map(v => normalizeVerseText(v.text)).join(' '),
     };
@@ -133,18 +159,46 @@ export function formatVerseCopyText(selected: SelectedVerse[]): string {
 }
 
 export function buildBookmarkPayloadsFromSelection(selected: SelectedVerse[]): BookmarkPayload[] {
-  return groupSelectedVerses(selected).map(g => ({
-    dayNumber: g.dayNumber,
-    lang: g.lang,
-    bookId: g.bookId,
-    bookName: g.bookName,
-    chapter: g.chapter,
-    verseStart: g.verseStart,
-    verseEnd: g.verseEnd,
-    reference: g.reference,
-    text: g.text,
-    highlightColor: 'amber',
-  }));
+  const payloads: BookmarkPayload[] = [];
+  for (const group of groupSelectedVerses(selected)) {
+    for (const run of splitContiguousVerseRuns(group.verses)) {
+      const nums = run.map(v => v.verse);
+      payloads.push({
+        dayNumber: group.dayNumber,
+        lang: group.lang,
+        bookId: group.bookId,
+        bookName: group.bookName,
+        chapter: group.chapter,
+        verseStart: nums[0],
+        verseEnd: nums[nums.length - 1],
+        reference: formatVerseReference(group.bookName, group.chapter, nums),
+        text: run.map(v => normalizeVerseText(v.text)).join(' '),
+        highlightColor: 'amber',
+      });
+    }
+  }
+  return payloads;
+}
+
+/**
+ * Finds an existing bookmark that covers the given contiguous payload range.
+ * Prefers an exact range match when both an exact and broader bookmark exist.
+ */
+export function findCoveringBookmark(bookmarks: SavedVerse[], payload: BookmarkPayload): SavedVerse | null {
+  const exactKey = makeBookmarkKey(payload);
+  const exact = bookmarks.find(b => makeBookmarkKey(b) === exactKey);
+  if (exact) return exact;
+  return (
+    bookmarks.find(
+      b =>
+        b.dayNumber === payload.dayNumber &&
+        b.lang === payload.lang &&
+        b.bookId === payload.bookId &&
+        b.chapter === payload.chapter &&
+        b.verseStart <= payload.verseStart &&
+        b.verseEnd >= payload.verseEnd
+    ) ?? null
+  );
 }
 
 export function isVerseBookmarked(

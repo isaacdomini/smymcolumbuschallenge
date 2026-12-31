@@ -1,6 +1,26 @@
 import { apiFetch } from '../services/api';
 import { storage } from './storage';
 import { BookmarkPayload, SavedVerse, makeBookmarkKey } from './verses';
+import {
+  MAX_BOOKMARK_TEXT_LENGTH,
+  MAX_MERGE_BATCH,
+  extractAcceptedMergeKeys,
+  filterOutAcceptedKeys,
+  mergeVisibleBookmarks,
+  validateBookmarkPayload,
+} from './savedVersesHelpers';
+
+export {
+  MAX_BOOKMARK_BOOK_ID_LENGTH,
+  MAX_BOOKMARK_BOOK_NAME_LENGTH,
+  MAX_BOOKMARK_REFERENCE_LENGTH,
+  MAX_BOOKMARK_TEXT_LENGTH,
+  MAX_MERGE_BATCH,
+  extractAcceptedMergeKeys,
+  filterOutAcceptedKeys,
+  mergeVisibleBookmarks,
+  validateBookmarkPayload,
+} from './savedVersesHelpers';
 
 export const SAVED_VERSES_STORAGE_KEY = 'selah-saved-verses';
 const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
@@ -71,24 +91,44 @@ export function clearLocalBookmarks(): void {
   }
 }
 
+export function removeLocalBookmarksByKeys(keys: Set<string>): SavedVerse[] {
+  if (keys.size === 0) return readLocalBookmarks();
+  const remaining = filterOutAcceptedKeys(readLocalBookmarks(), keys);
+  if (remaining.length === 0) {
+    clearLocalBookmarks();
+    notifySavedVersesChanged();
+  } else {
+    writeLocalBookmarks(remaining);
+  }
+  return remaining;
+}
+
 export function addLocalBookmark(payload: BookmarkPayload): SavedVerse[] {
+  const validated = validateBookmarkPayload(payload);
+  if (!validated) {
+    if (typeof payload.text === 'string' && payload.text.trim().length > MAX_BOOKMARK_TEXT_LENGTH) {
+      throw new Error('This selection is too long to save as one bookmark.');
+    }
+    throw new Error('Invalid bookmark payload');
+  }
+
   const existing = readLocalBookmarks();
-  const key = makeBookmarkKey(payload);
+  const key = makeBookmarkKey(validated);
   const found = existing.find(item => makeBookmarkKey(item) === key);
   if (found) return existing;
 
   const nextItem: SavedVerse = {
     id: `local-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-    dayNumber: payload.dayNumber,
-    lang: payload.lang,
-    bookId: payload.bookId,
-    bookName: payload.bookName,
-    chapter: payload.chapter,
-    verseStart: payload.verseStart,
-    verseEnd: payload.verseEnd,
-    reference: payload.reference,
-    text: payload.text,
-    highlightColor: payload.highlightColor || 'amber',
+    dayNumber: validated.dayNumber,
+    lang: validated.lang,
+    bookId: validated.bookId,
+    bookName: validated.bookName,
+    chapter: validated.chapter,
+    verseStart: validated.verseStart,
+    verseEnd: validated.verseEnd,
+    reference: validated.reference,
+    text: validated.text,
+    highlightColor: validated.highlightColor || 'amber',
     createdAt: new Date().toISOString(),
     source: 'local',
   };
@@ -142,8 +182,22 @@ export async function deleteServerBookmark(id: string | number): Promise<void> {
   if (!res.ok && res.status !== 404) throw new Error(`HTTP ${res.status}`);
 }
 
-export async function mergeLocalBookmarksToServer(localItems: SavedVerse[]): Promise<{ bookmarks: SavedVerse[]; mergedCount: number }> {
-  const payloads: BookmarkPayload[] = localItems.map(b => ({
+export interface MergeBookmarksResult {
+  bookmarks: SavedVerse[];
+  mergedCount: number;
+  acceptedKeys: string[];
+  rejectedCount: number;
+  truncatedCount: number;
+}
+
+export async function mergeLocalBookmarksToServer(
+  localItems: SavedVerse[],
+  options?: {
+    isStillOwner?: () => boolean;
+    onBatchAccepted?: (acceptedKeys: string[]) => void;
+  }
+): Promise<MergeBookmarksResult> {
+  const allPayloads: BookmarkPayload[] = localItems.map(b => ({
     dayNumber: b.dayNumber,
     lang: b.lang,
     bookId: b.bookId,
@@ -155,16 +209,42 @@ export async function mergeLocalBookmarksToServer(localItems: SavedVerse[]): Pro
     text: b.text,
     highlightColor: b.highlightColor || 'amber',
   }));
-  const res = await apiFetch(`${API_BASE_URL}/bible-reading/bookmarks/merge`, {
-    method: 'POST',
-    headers: await authHeaders(),
-    body: JSON.stringify({ bookmarks: payloads }),
-  });
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const json = await res.json();
-  const list = Array.isArray(json.bookmarks) ? json.bookmarks : [];
+
+  let latestBookmarks: SavedVerse[] = [];
+  let totalMergedCount = 0;
+  let totalRejectedCount = 0;
+  let totalTruncatedCount = 0;
+  const acceptedKeys = new Set<string>();
+
+  for (let i = 0; i < allPayloads.length; i += MAX_MERGE_BATCH) {
+    if (options?.isStillOwner && !options.isStillOwner()) {
+      break;
+    }
+    const batch = allPayloads.slice(i, i + MAX_MERGE_BATCH);
+    const res = await apiFetch(`${API_BASE_URL}/bible-reading/bookmarks/merge`, {
+      method: 'POST',
+      headers: await authHeaders(),
+      body: JSON.stringify({ bookmarks: batch }),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const json = await res.json();
+    const list = Array.isArray(json.bookmarks) ? json.bookmarks : [];
+    latestBookmarks = list.map((b: SavedVerse) => ({ ...b, source: 'server' as const }));
+    totalMergedCount += typeof json.mergedCount === 'number' ? json.mergedCount : 0;
+    totalRejectedCount += typeof json.rejectedCount === 'number' ? json.rejectedCount : 0;
+    totalTruncatedCount += typeof json.truncatedCount === 'number' ? json.truncatedCount : 0;
+    const batchAccepted = extractAcceptedMergeKeys(json, batch);
+    for (const key of batchAccepted) acceptedKeys.add(key);
+    if (batchAccepted.length > 0 && (!options?.isStillOwner || options.isStillOwner())) {
+      options?.onBatchAccepted?.(batchAccepted);
+    }
+  }
+
   return {
-    bookmarks: list.map((b: SavedVerse) => ({ ...b, source: 'server' as const })),
-    mergedCount: typeof json.mergedCount === 'number' ? json.mergedCount : 0,
+    bookmarks: latestBookmarks,
+    mergedCount: totalMergedCount,
+    acceptedKeys: Array.from(acceptedKeys),
+    rejectedCount: totalRejectedCount,
+    truncatedCount: totalTruncatedCount,
   };
 }
