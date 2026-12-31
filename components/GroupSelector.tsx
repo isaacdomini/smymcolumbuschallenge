@@ -27,7 +27,9 @@ const GroupSelector: React.FC<GroupSelectorProps> = ({ navigate }) => {
     <div className="relative" ref={dropdownRef}>
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="selah-btn-secondary flex items-center space-x-2 bg-gray-800 hover:bg-gray-700 text-white px-3 py-2 rounded-lg transition-colors border border-gray-700"
+        aria-label={currentGroup?.name ? `Group: ${currentGroup.name}` : 'Select Group'}
+        title={currentGroup?.name || 'Select Group'}
+        className="selah-btn-secondary flex items-center gap-1 min-[420px]:gap-1.5 sm:gap-2 bg-gray-800 hover:bg-gray-700 text-white h-8 px-2 sm:h-auto sm:px-3 sm:py-2 rounded-lg transition-colors border border-gray-700"
       >
         {/* Group icon */}
         <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-yellow-400 shrink-0">
@@ -36,7 +38,7 @@ const GroupSelector: React.FC<GroupSelectorProps> = ({ navigate }) => {
           <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
           <path d="M16 3.13a4 4 0 0 1 0 7.75" />
         </svg>
-        <span className="font-medium truncate max-w-[120px] text-sm">
+        <span className="hidden min-[420px]:inline font-medium truncate max-w-[90px] sm:max-w-[120px] text-sm">
           {currentGroup?.name || 'Select Group'}
         </span>
         <svg

@@ -36,6 +36,10 @@ export function resolveTheme(pref: ThemePreference, systemPrefersDark: boolean =
   return pref;
 }
 
+export function getOppositeTheme(resolved: ResolvedTheme): ResolvedTheme {
+  return resolved === 'dark' ? 'light' : 'dark';
+}
+
 function updateThemeColorMeta(resolved: ResolvedTheme) {
   if (typeof document === 'undefined') return;
   const color = resolved === 'dark' ? DARK_THEME_COLOR : LIGHT_THEME_COLOR;
@@ -144,5 +148,6 @@ export function useThemePreference() {
     themePreference: state.preference,
     resolvedTheme: state.resolved,
     setThemePreference,
+    toggleTheme: () => setThemePreference(getOppositeTheme(state.resolved)),
   };
 }

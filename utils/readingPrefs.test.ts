@@ -8,7 +8,7 @@ import {
   getFontSizeStepInfo,
   parseFontSizeStep,
 } from './readingFontSize.ts';
-import { parseThemePreference, resolveTheme } from './theme.ts';
+import { getOppositeTheme, parseThemePreference, resolveTheme } from './theme.ts';
 
 describe('reading font size preferences', () => {
   it('provides 5 strictly increasing font sizes', () => {
@@ -45,5 +45,12 @@ describe('theme preferences', () => {
     assert.equal(resolveTheme('dark', false), 'dark');
     assert.equal(resolveTheme('system', true), 'dark');
     assert.equal(resolveTheme('system', false), 'light');
+  });
+
+  it('toggles to the opposite of the resolved theme, including from system', () => {
+    assert.equal(getOppositeTheme(resolveTheme('light', true)), 'dark');
+    assert.equal(getOppositeTheme(resolveTheme('dark', false)), 'light');
+    assert.equal(getOppositeTheme(resolveTheme('system', true)), 'light');
+    assert.equal(getOppositeTheme(resolveTheme('system', false)), 'dark');
   });
 });

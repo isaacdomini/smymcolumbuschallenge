@@ -125,6 +125,105 @@ html.design-m3-expressive .selah-verse-bar {
   box-shadow: 0 8px 24px -6px rgba(0, 0, 0, 0.28);
 }
 
+/* Header quick display controls (A− / A+ & sun/moon toggle) */
+.selah-header-tool-group {
+  border-radius: 0.5rem;
+  background-color: rgba(32, 39, 46, 0.85);
+  border: 1px solid #4d5660;
+  color: #e8e1d5;
+}
+
+.selah-header-tool-divider {
+  background-color: #4d5660;
+}
+
+.selah-header-tool-btn {
+  color: inherit;
+  transition: background-color 150ms ease, color 150ms ease, opacity 150ms ease, transform 150ms ease, border-radius 180ms ease;
+}
+
+.selah-header-tool-btn:hover:not(:disabled) {
+  background-color: rgba(240, 179, 94, 0.14);
+  color: #f2c27a;
+}
+
+.selah-header-tool-btn:focus-visible {
+  outline: 2px solid #f0b35e;
+  outline-offset: -2px;
+}
+
+.selah-header-tool-btn:disabled {
+  opacity: 0.35;
+  cursor: not-allowed;
+}
+
+html:not(.dark) .selah-header-tool-group {
+  background-color: var(--selah-light-inset);
+  border-color: var(--selah-light-border-strong);
+  color: var(--selah-light-text);
+}
+
+html:not(.dark) .selah-header-tool-divider {
+  background-color: var(--selah-light-border-strong);
+}
+
+html:not(.dark) .selah-header-tool-btn:hover:not(:disabled) {
+  background-color: rgba(216, 132, 36, 0.14);
+  color: #7d4109;
+}
+
+html.design-liquid-glass .selah-header-tool-group {
+  border-radius: 9999px;
+  background-color: var(--lg-bg-pill);
+  -webkit-backdrop-filter: blur(14px) saturate(170%);
+  backdrop-filter: blur(14px) saturate(170%);
+  border-color: var(--lg-border);
+  box-shadow: inset 0 1px 0 var(--lg-specular-top);
+}
+
+html.design-liquid-glass .selah-header-tool-divider {
+  background-color: var(--lg-border-strong);
+}
+
+html.design-liquid-glass .selah-header-tool-btn:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+html.design-m3-expressive .selah-header-tool-group {
+  border-radius: 9999px;
+  background-color: var(--m3-surface-container-highest);
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  border-color: var(--m3-outline-variant);
+  box-shadow: none;
+  color: var(--m3-on-surface);
+}
+
+html.design-m3-expressive .selah-header-tool-divider {
+  background-color: var(--m3-outline-variant);
+}
+
+html.design-m3-expressive .selah-header-tool-btn:hover:not(:disabled) {
+  background-color: var(--m3-primary-container);
+  color: var(--m3-on-primary-container);
+}
+
+html.design-m3-expressive .selah-header-tool-btn:active:not(:disabled) {
+  border-radius: 10px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .selah-header-tool-btn,
+  html.design-liquid-glass .selah-header-tool-btn:active:not(:disabled),
+  html.design-m3-expressive .selah-header-tool-btn:active:not(:disabled) {
+    transition: none !important;
+    transform: none !important;
+  }
+  html.design-m3-expressive .selah-header-tool-btn:active:not(:disabled) {
+    border-radius: 9999px !important;
+  }
+}
+
 /* Display popover (Aa / Theme controls) */
 html.design-liquid-glass .selah-display-panel {
   background-color: var(--lg-bg-elevated);
