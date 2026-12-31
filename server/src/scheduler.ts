@@ -269,8 +269,8 @@ export const initScheduler = () => {
     });
 
     // Bible in a Year reading reminders: checked at the top of every hour (ET).
-    // Logged-in users get their chosen morning (default 7 AM) and evening catch-up (default 7 PM) times;
-    // guests get one reminder at 7 AM.
+    // Logged-in users get their chosen morning (default 5 AM) and evening catch-up (default 7 PM) times;
+    // guests get one reminder at 5 AM.
     cron.schedule('0 * * * *', async () => {
         try {
             await runHourlyReadingReminderJob();

@@ -117,14 +117,16 @@ const migrations = [
     PRIMARY KEY (user_id, day_number)
   )`,
 
-  // Per-user Bible in a Year reminder preferences (missing row = defaults: enabled, 7 AM and 7 PM ET)
+  // Per-user Bible in a Year reminder preferences (missing row = defaults: enabled, 5 AM and 7 PM ET)
   `CREATE TABLE IF NOT EXISTS user_reading_preferences (
     user_id VARCHAR(255) PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
     reading_reminders_enabled BOOLEAN NOT NULL DEFAULT true,
-    morning_reminder_hour INTEGER DEFAULT 7 CHECK (morning_reminder_hour BETWEEN 0 AND 23),
+    morning_reminder_hour INTEGER DEFAULT 5 CHECK (morning_reminder_hour BETWEEN 0 AND 23),
     evening_reminder_hour INTEGER DEFAULT 19 CHECK (evening_reminder_hour BETWEEN 0 AND 23),
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
   )`,
+
+  `ALTER TABLE user_reading_preferences ALTER COLUMN morning_reminder_hour SET DEFAULT 5`,
 
   // Dedupe log so the hourly reminder job never sends the same slot twice in a day
   `CREATE TABLE IF NOT EXISTS reading_reminder_dispatches (
