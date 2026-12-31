@@ -50,16 +50,7 @@ const SavedVersesPage: React.FC<SavedVersesPageProps> = ({ navigate }) => {
   return (
     <div className="mx-auto max-w-2xl space-y-4 text-left">
       <div className="flex items-center justify-between gap-3">
-        <div>
-          <button
-            type="button"
-            onClick={() => navigate('/more')}
-            className="mb-1 text-sm text-gray-400 hover:text-yellow-400"
-          >
-            ← Back to More
-          </button>
-          <h1 className="text-2xl font-bold text-yellow-400">Saved Verses</h1>
-        </div>
+        <h1 className="text-2xl font-bold text-yellow-400">Saved Verses</h1>
         {bookmarks.length > 0 && (
           <span className="selah-chip rounded-full border border-gray-600 bg-gray-800 px-3 py-1 text-xs font-semibold text-gray-300 tabular-nums">
             {bookmarks.length} saved

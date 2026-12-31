@@ -1523,16 +1523,6 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                     >
                       {readFullLabel}
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => navigate('/saved-verses')}
-                      className="selah-btn-secondary inline-flex items-center gap-1.5 rounded-lg border border-gray-600 bg-gray-900/60 px-4 py-2.5 text-sm font-semibold text-gray-200 hover:border-yellow-500/70 hover:text-yellow-300 transition-colors"
-                    >
-                      <svg width="15" height="15" viewBox="0 0 24 24" fill={bookmarks.length > 0 ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-yellow-400" aria-hidden="true">
-                        <path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z" />
-                      </svg>
-                      Saved Verses{bookmarks.length > 0 ? ` (${bookmarks.length})` : ''}
-                    </button>
                     {data.day !== data.today_day && (
                       <button
                         type="button"
