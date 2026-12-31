@@ -8,7 +8,7 @@ import { getVapidPublicKey, saveSubscription, detachSubscription } from '../serv
 import { manualLog, getClientIp } from '../middleware/logger.js';
 import { getFeatureFlag } from '../utils/featureFlags.js';
 import { authenticateToken, authenticateOptional } from '../middleware/auth.js';
-import { getCompletedDays, setDayCompleted, getReadingPreferences, updateReadingPreferences, TOTAL_READING_DAYS } from '../services/bibleReadingProgress.js';
+import { getCompletedDays, setDayCompleted, getReadingPreferences, updateReadingPreferences, currentReadingStreak, TOTAL_READING_DAYS } from '../services/bibleReadingProgress.js';
 import { getDailyReading, resolveTimeZone } from '../services/dailyReading.js';
 
 const router = Router();
@@ -259,11 +259,13 @@ router.get('/bible-reading/progress', authenticateToken, async (req: Request, re
       getReadingPreferences(userId),
     ]);
     const today = getDailyReading(null, new Date(), resolveTimeZone(req.query.tz));
+    const currentDay = today?.today_day ?? today?.day ?? 1;
     res.set('Cache-Control', 'private, no-cache');
     res.json({
       completedDays,
       totalDays: TOTAL_READING_DAYS,
-      currentDay: today?.today_day ?? today?.day ?? 1,
+      currentDay,
+      currentStreak: currentReadingStreak(completedDays, currentDay),
       preferences,
     });
   } catch (error) {

@@ -12,7 +12,7 @@ import ReadingCalendar from './ReadingCalendar';
 import {
   getStoredLocalRemindersFlag, planDayForLocalDate, refreshLocalReadingReminders, subscribeLocalReminderOwnership,
 } from '../../services/localReadingReminders';
-import { dismissStreakCountdown, syncStreakCountdown } from '../../services/streakCountdown';
+import { currentReadingStreak, dismissStreakCountdown, syncStreakCountdown } from '../../services/streakCountdown';
 import FloatingAudioControls from './FloatingAudioControls';
 import NativeAudioControls from './NativeAudioControls';
 import {
@@ -69,7 +69,6 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const [progressReloadKey, setProgressReloadKey] = useState(0);
 
   const [completedDays, setCompletedDays] = useState<number[]>([]);
-  const [currentStreak, setCurrentStreak] = useState<number>(0);
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFS);
   const [savingDay, setSavingDay] = useState<number | null>(null);
   const [prefsStatus, setPrefsStatus] = useState<string | null>(null);
@@ -144,7 +143,6 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     let cancelled = false;
     if (!user) {
       setCompletedDays([]);
-      setCurrentStreak(0);
       setPrefs(DEFAULT_PREFS);
       dismissStreakCountdown().catch(() => { });
       return;
@@ -157,19 +155,23 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         if (cancelled) return;
         const loadedCompleted: number[] = Array.isArray(json.completedDays) ? json.completedDays : [];
         const loadedPrefs: Preferences = json.preferences ?? DEFAULT_PREFS;
-        const rawStreak = Number(json.currentStreak);
-        const loadedStreak = Number.isInteger(rawStreak) && rawStreak > 0 ? rawStreak : 0;
-        setCompletedDays(loadedCompleted);
-        setCurrentStreak(loadedStreak);
-        if (json.preferences) setPrefs(json.preferences);
         const todayDay = planDayForLocalDate(todayOnDevice());
-        syncStreakCountdown({
+        const loadedStreak = currentReadingStreak(loadedCompleted, todayDay);
+        setCompletedDays(loadedCompleted);
+        if (json.preferences) setPrefs(json.preferences);
+        await syncStreakCountdown({
           streak: loadedStreak,
           dayNumber: todayDay,
           readingRemindersEnabled: loadedPrefs.readingRemindersEnabled !== false,
           eveningReminderHour: loadedPrefs.eveningReminderHour === undefined ? 19 : loadedPrefs.eveningReminderHour,
           todayCompleted: loadedCompleted.includes(todayDay),
-        }).catch(() => { });
+        });
+        // Logout can dismiss the countdown while this sync is still running.
+        // A progress reload cancels this effect too, and that case must keep the new sync.
+        if (cancelled) {
+          const token = await storage.get('token');
+          if (!token) await dismissStreakCountdown();
+        }
       } catch { }
     })();
     return () => { cancelled = true; };
@@ -275,13 +277,14 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         setPrefsStatus('Saved');
         const savedPrefs: Preferences = json.preferences ?? next;
         const todayDay = data?.today_day ?? planDayForLocalDate(todayOnDevice());
-        syncStreakCountdown({
-          streak: currentStreak,
+        await syncStreakCountdown({
+          streak: currentReadingStreak(completedDays, todayDay),
           dayNumber: todayDay,
           readingRemindersEnabled: savedPrefs.readingRemindersEnabled !== false,
           eveningReminderHour: savedPrefs.eveningReminderHour === undefined ? 19 : savedPrefs.eveningReminderHour,
           todayCompleted: completedDays.includes(todayDay),
-        }).catch(() => { });
+        });
+        if (!(await sessionStillOwnsSave())) await dismissStreakCountdown();
         refreshLocalReadingReminders().catch(() => { });
       } catch {
         if (seq === prefsSaveSeq.current && userIdRef.current === queuedUserId) {

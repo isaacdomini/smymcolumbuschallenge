@@ -33,6 +33,25 @@ export interface SyncStreakCountdownParams {
 
 const DEFAULT_EVENING_HOUR = 19;
 
+/**
+ * Consecutive completed plan days ending today, or ending yesterday when today is still open.
+ * The countdown needs the open-day streak so it can stay visible until midnight.
+ */
+export function currentReadingStreak(completedDays: Iterable<number>, todayDay: number): number {
+  if (!Number.isInteger(todayDay) || todayDay < 1) return 0;
+  const done = new Set<number>();
+  for (const day of completedDays) {
+    if (Number.isInteger(day)) done.add(day);
+  }
+  let day = done.has(todayDay) ? todayDay : todayDay - 1;
+  let streak = 0;
+  while (day >= 1 && done.has(day)) {
+    streak += 1;
+    day -= 1;
+  }
+  return streak;
+}
+
 /** True only inside a native app binary that ships the StreakCountdown plugin. */
 export function isStreakCountdownAvailable(): boolean {
   try {

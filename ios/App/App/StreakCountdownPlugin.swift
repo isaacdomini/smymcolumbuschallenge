@@ -12,6 +12,44 @@ public class StreakCountdownPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "dismiss", returnType: CAPPluginReturnPromise),
     ]
 
+    private var midnightEndTask: Task<Void, Never>?
+
+    override public func load() {
+        if #available(iOS 16.1, *) {
+            Task { await Self.endExpiredActivities() }
+        }
+    }
+
+    /// Ends Live Activities whose countdown midnight has already passed.
+    /// iOS does not run app code at midnight on its own, so this also runs when the app becomes active.
+    @available(iOS 16.1, *)
+    static func endExpiredActivities() async {
+        let now = Date()
+        for activity in Activity<StreakCountdownAttributes>.activities {
+            let midnight = midnightDate(of: activity)
+            if midnight <= now {
+                await end(activity)
+            }
+        }
+    }
+
+    @available(iOS 16.1, *)
+    private static func midnightDate(of activity: Activity<StreakCountdownAttributes>) -> Date {
+        if #available(iOS 16.2, *) {
+            return activity.content.state.midnightDate
+        }
+        return activity.contentState.midnightDate
+    }
+
+    @available(iOS 16.1, *)
+    private static func end(_ activity: Activity<StreakCountdownAttributes>) async {
+        if #available(iOS 16.2, *) {
+            await activity.end(nil, dismissalPolicy: .immediate)
+        } else {
+            await activity.end(using: nil, dismissalPolicy: .immediate)
+        }
+    }
+
     @objc func isSupported(_ call: CAPPluginCall) {
         if #available(iOS 16.1, *) {
             call.resolve(["supported": ActivityAuthorizationInfo().areActivitiesEnabled])
@@ -79,8 +117,9 @@ public class StreakCountdownPlugin: CAPPlugin, CAPBridgedPlugin {
                     }
                     // Clean up any duplicate activities if present.
                     for extra in existing.dropFirst() {
-                        await endActivity(extra)
+                        await Self.end(extra)
                     }
+                    self.scheduleMidnightEnd(at: midnightDate)
                     call.resolve(["active": true, "scheduled": false])
                     return
                 }
@@ -100,6 +139,7 @@ public class StreakCountdownPlugin: CAPPlugin, CAPBridgedPlugin {
                         pushType: nil
                     )
                 }
+                self.scheduleMidnightEnd(at: midnightDate)
                 call.resolve(["active": true, "scheduled": false])
             } catch {
                 CAPLog.print("StreakCountdownPlugin sync error: \(error)")
@@ -122,17 +162,24 @@ public class StreakCountdownPlugin: CAPPlugin, CAPBridgedPlugin {
 
     @available(iOS 16.1, *)
     private func endAllActivities() async {
+        midnightEndTask?.cancel()
+        midnightEndTask = nil
         for activity in Activity<StreakCountdownAttributes>.activities {
-            await endActivity(activity)
+            await Self.end(activity)
         }
     }
 
     @available(iOS 16.1, *)
-    private func endActivity(_ activity: Activity<StreakCountdownAttributes>) async {
-        if #available(iOS 16.2, *) {
-            await activity.end(nil, dismissalPolicy: .immediate)
-        } else {
-            await activity.end(using: nil, dismissalPolicy: .immediate)
+    private func scheduleMidnightEnd(at midnightDate: Date) {
+        midnightEndTask?.cancel()
+        midnightEndTask = Task {
+            let delay = midnightDate.timeIntervalSinceNow
+            if delay > 0 {
+                let nanoseconds = UInt64(delay * 1_000_000_000)
+                try? await Task.sleep(nanoseconds: nanoseconds)
+            }
+            guard !Task.isCancelled else { return }
+            await Self.endExpiredActivities()
         }
     }
 }
