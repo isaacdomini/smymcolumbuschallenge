@@ -502,7 +502,7 @@ const MainContent: React.FC = () => {
   }, []);
 
   const fetchInitialData = useCallback(async () => {
-    if (locationPath.startsWith('/reset-password') || locationPath.startsWith('/admin') || locationPath.startsWith('/privacy') || locationPath.startsWith('/request-deletion') || locationPath.startsWith('/profile') || locationPath.startsWith('/more') || locationPath === '/message-viewer' || locationPath.startsWith('/groups') || locationPath.startsWith('/join/')) {
+    if (currentPathname.startsWith('/reset-password') || currentPathname.startsWith('/admin') || currentPathname.startsWith('/privacy') || currentPathname.startsWith('/request-deletion') || currentPathname.startsWith('/profile') || currentPathname.startsWith('/more') || currentPathname.startsWith('/message-viewer') || currentPathname.startsWith('/groups') || currentPathname.startsWith('/join/')) {
       setIsLoading(false);
       return;
     }
@@ -597,7 +597,7 @@ const MainContent: React.FC = () => {
     } finally {
       setIsLoading(false);
     }
-  }, [user, locationPath, currentGroup]);
+  }, [user, currentPathname, currentGroup]);
 
   useEffect(() => {
     fetchInitialData();
@@ -671,7 +671,12 @@ const MainContent: React.FC = () => {
       if (!ticketId) { navigate('/support'); return null; }
       return <TicketStatus ticketId={ticketId} />;
     }
-    const isChallengesRoute = pathname === '/challenges' || pathname.startsWith('/game/') || pathname === '/history' || pathname.startsWith('/history/');
+    const isChallengesRoute =
+      pathname === '/challenges' ||
+      pathname === '/challenges/' ||
+      pathname.startsWith('/game/') ||
+      pathname === '/history' ||
+      pathname.startsWith('/history/');
     if (!isChallengesRoute) {
       return <BibleInAYearPage navigate={navigate} locationPath={locationPath} />;
     }
