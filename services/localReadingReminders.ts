@@ -257,7 +257,7 @@ async function reportHandlesLocalReminders(handles: boolean, session: Session, u
       const headers = await getPushAuthHeaders();
       if (!(await isSameSession(session))) return;
       const localRemindersUntil = handles ? await getStoredLocalRemindersUntil() : null;
-      await apiFetch(`\${API_BASE_URL}/subscribe`, {
+      await apiFetch(`${API_BASE_URL}/subscribe`, {
         method: 'POST',
         headers,
         body: JSON.stringify({
