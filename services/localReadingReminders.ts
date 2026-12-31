@@ -3,6 +3,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { apiFetch } from './api';
 import { storage } from '../utils/storage';
 import { getDeviceId, getPushAuthHeaders, enqueueDeviceWrite, getPushSessionEpoch } from '../hooks/pushDevice';
+import { dismissStreakCountdown, syncStreakCountdown } from './streakCountdown';
 
 // Native apps that ship @capacitor/local-notifications schedule Bible in a Year reading
 // reminders on the device, in the device's local time. Web browsers and older app builds
@@ -104,6 +105,7 @@ interface ScheduleInputs {
   morningHour: number | null;
   eveningHour: number | null;
   completedDays: Set<number>;
+  currentStreak: number;
 }
 
 async function authToken(): Promise<string | null> {
@@ -125,23 +127,25 @@ async function isSameSession(session: Session): Promise<boolean> {
 async function loadInputs(): Promise<ScheduleInputs> {
   const token = await authToken();
   if (!token) {
-    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set() };
+    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set(), currentStreak: 0 };
   }
   const res = await apiFetch(`${API_BASE_URL}/bible-reading/progress`, {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (res.status === 401 || res.status === 403) {
-    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set() };
+    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set(), currentStreak: 0 };
   }
   if (!res.ok) throw new Error(`progress HTTP ${res.status}`);
   const json = await res.json();
   const prefs = json.preferences ?? {};
+  const rawStreak = Number(json.currentStreak);
   return {
     loggedIn: true,
     enabled: prefs.readingRemindersEnabled !== false,
     morningHour: prefs.morningReminderHour === undefined ? 7 : prefs.morningReminderHour,
     eveningHour: prefs.eveningReminderHour === undefined ? 19 : prefs.eveningReminderHour,
     completedDays: new Set<number>(Array.isArray(json.completedDays) ? json.completedDays : []),
+    currentStreak: Number.isInteger(rawStreak) && rawStreak > 0 ? rawStreak : 0,
   };
 }
 
@@ -292,6 +296,7 @@ async function rebuild(): Promise<void> {
     if (perm.display !== 'granted') {
       // Don't prompt here; the existing push permission flow asks on launch.
       if (!(await isSameSession(session))) return;
+      dismissStreakCountdown().catch(() => { });
       try {
         await cancelScheduledReminders();
       } catch (err) {
@@ -318,6 +323,19 @@ async function rebuild(): Promise<void> {
       // Logged out or switched accounts while scheduling: don't leave this session's reminders behind.
       try { await cancelScheduledReminders(); } catch { }
       return;
+    }
+    const todayDay = planDayForLocalDate(localDateStr(now));
+    if (inputs.loggedIn) {
+      syncStreakCountdown({
+        streak: inputs.currentStreak,
+        dayNumber: todayDay,
+        readingRemindersEnabled: inputs.enabled,
+        eveningReminderHour: inputs.eveningHour,
+        todayCompleted: inputs.completedDays.has(todayDay),
+        now,
+      }).catch(() => { });
+    } else {
+      dismissStreakCountdown().catch(() => { });
     }
     handles = true;
     until = scheduleCoverageEnd(now).toISOString();

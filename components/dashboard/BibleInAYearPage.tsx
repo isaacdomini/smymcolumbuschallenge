@@ -8,7 +8,10 @@ import {
   API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
-import { getStoredLocalRemindersFlag, refreshLocalReadingReminders, subscribeLocalReminderOwnership } from '../../services/localReadingReminders';
+import {
+  getStoredLocalRemindersFlag, planDayForLocalDate, refreshLocalReadingReminders, subscribeLocalReminderOwnership,
+} from '../../services/localReadingReminders';
+import { dismissStreakCountdown, syncStreakCountdown } from '../../services/streakCountdown';
 import FloatingAudioControls from './FloatingAudioControls';
 import NativeAudioControls from './NativeAudioControls';
 import {
@@ -65,6 +68,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const [progressReloadKey, setProgressReloadKey] = useState(0);
 
   const [completedDays, setCompletedDays] = useState<number[]>([]);
+  const [currentStreak, setCurrentStreak] = useState<number>(0);
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFS);
   const [savingDay, setSavingDay] = useState<number | null>(null);
   const [prefsStatus, setPrefsStatus] = useState<string | null>(null);
@@ -137,15 +141,34 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   // Load progress for logged-in users
   useEffect(() => {
     let cancelled = false;
-    if (!user) { setCompletedDays([]); setPrefs(DEFAULT_PREFS); return; }
+    if (!user) {
+      setCompletedDays([]);
+      setCurrentStreak(0);
+      setPrefs(DEFAULT_PREFS);
+      dismissStreakCountdown().catch(() => { });
+      return;
+    }
     (async () => {
       try {
         const res = await apiFetch(`${API_BASE_URL}/bible-reading/progress`, { headers: await authHeaders() });
         if (!res.ok) return;
         const json = await res.json();
         if (cancelled) return;
-        setCompletedDays(Array.isArray(json.completedDays) ? json.completedDays : []);
+        const loadedCompleted: number[] = Array.isArray(json.completedDays) ? json.completedDays : [];
+        const loadedPrefs: Preferences = json.preferences ?? DEFAULT_PREFS;
+        const rawStreak = Number(json.currentStreak);
+        const loadedStreak = Number.isInteger(rawStreak) && rawStreak > 0 ? rawStreak : 0;
+        setCompletedDays(loadedCompleted);
+        setCurrentStreak(loadedStreak);
         if (json.preferences) setPrefs(json.preferences);
+        const todayDay = planDayForLocalDate(todayOnDevice());
+        syncStreakCountdown({
+          streak: loadedStreak,
+          dayNumber: todayDay,
+          readingRemindersEnabled: loadedPrefs.readingRemindersEnabled !== false,
+          eveningReminderHour: loadedPrefs.eveningReminderHour === undefined ? 19 : loadedPrefs.eveningReminderHour,
+          todayCompleted: loadedCompleted.includes(todayDay),
+        }).catch(() => { });
       } catch { }
     })();
     return () => { cancelled = true; };
@@ -195,6 +218,10 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           if (!completed && has) return prev.filter(dayNumber => dayNumber !== d);
           return prev;
         });
+        const todayDay = data?.today_day ?? planDayForLocalDate(todayOnDevice());
+        if (d === todayDay && completed) {
+          dismissStreakCountdown().catch(() => { });
+        }
         // Marking today done cancels its remaining local reminders (and unmarking restores them).
         refreshLocalReadingReminders().catch(() => { });
       }
@@ -203,7 +230,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     } finally {
       setSavingDay(null);
     }
-  }, [user, completedDays]);
+  }, [user, completedDays, data?.today_day]);
 
   // Save one at a time, in order, so an older response can't overwrite a newer choice.
   const prefsSaveChain = useRef<Promise<void>>(Promise.resolve());
@@ -245,6 +272,15 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         if (!(await sessionStillOwnsSave())) return;
         if (json.preferences) setPrefs(json.preferences);
         setPrefsStatus('Saved');
+        const savedPrefs: Preferences = json.preferences ?? next;
+        const todayDay = data?.today_day ?? planDayForLocalDate(todayOnDevice());
+        syncStreakCountdown({
+          streak: currentStreak,
+          dayNumber: todayDay,
+          readingRemindersEnabled: savedPrefs.readingRemindersEnabled !== false,
+          eveningReminderHour: savedPrefs.eveningReminderHour === undefined ? 19 : savedPrefs.eveningReminderHour,
+          todayCompleted: completedDays.includes(todayDay),
+        }).catch(() => { });
         refreshLocalReadingReminders().catch(() => { });
       } catch {
         if (seq === prefsSaveSeq.current && userIdRef.current === queuedUserId) {
