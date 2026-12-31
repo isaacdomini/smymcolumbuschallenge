@@ -174,6 +174,7 @@ function buildNotifications(inputs: ScheduleInputs, titles: Titles, now: Date) {
     ? [{ slot: 'morning', hour: inputs.morningHour }, { slot: 'evening', hour: inputs.eveningHour }]
     : [{ slot: 'morning', hour: GUEST_REMINDER_HOUR }];
 
+  const currentCycle = Math.max(Number(PLAN_START.slice(0, 4)), Number(localDateStr(now).slice(0, 4)));
   for (let offset = 0; offset < WINDOW_DAYS; offset++) {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
     const dateStr = localDateStr(date);
@@ -181,7 +182,8 @@ function buildNotifications(inputs: ScheduleInputs, titles: Titles, now: Date) {
     // Jan 1, 2027 and later dates inside the window are still scheduled.
     if (dateStr < PLAN_START) continue;
     const day = planDayForLocalDate(dateStr);
-    if (inputs.loggedIn && inputs.completedDays.has(day)) continue;
+    const targetCycle = Math.max(Number(PLAN_START.slice(0, 4)), Number(dateStr.slice(0, 4)));
+    if (inputs.loggedIn && targetCycle === currentCycle && inputs.completedDays.has(day)) continue;
     const summary = titles[String(day)]?.[lang] || '';
 
     for (const { slot, hour } of slots) {

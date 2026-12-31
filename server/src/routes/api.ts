@@ -290,11 +290,12 @@ router.post('/bible-reading/complete', authenticateToken, async (req: Request, r
     if (typeof completed !== 'boolean') {
       return res.status(400).json({ error: 'completed must be true or false' });
     }
+    const now = new Date();
     const validTz = parseValidTimeZone(req.query.tz) ?? parseValidTimeZone(req.body?.tz);
     const tz = validTz ?? PLAN_TIME_ZONE;
     if (validTz) await saveUserTimeZone(userId, validTz);
-    await setDayCompleted(userId, dayNumber, completed);
-    const { completedDays, streaks } = await getUserReadingProgress(userId, tz);
+    await setDayCompleted(userId, dayNumber, completed, tz, now);
+    const { completedDays, streaks } = await getUserReadingProgress(userId, tz, now);
     res.json({
       completedDays,
       dayNumber,
