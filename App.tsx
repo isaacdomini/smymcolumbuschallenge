@@ -37,6 +37,7 @@ import ScoringCriteria from './components/dashboard/ScoringCriteria';
 import AddToHomeScreen from './components/ui/AddToHomeScreen';
 import DailyMessage from './components/dashboard/DailyMessage';
 const DailyReading = lazy(() => import('./components/dashboard/DailyReading'));
+const BibleReadingAnnouncement = lazy(() => import('./components/dashboard/BibleReadingAnnouncement'));
 const BibleInAYearPage = lazy(() => import('./components/dashboard/BibleInAYearPage'));
 import MaintenanceScreen from './components/MaintenanceScreen';
 import { Capacitor } from '@capacitor/core';
@@ -667,12 +668,14 @@ const MainContent: React.FC = () => {
     if (isLoading) return <div className="text-center p-10">Loading Challenge...</div>;
     if (error) return (
       <div>
+        <BibleReadingAnnouncement />
         <DailyReading navigate={navigate} />
         <div className="text-center p-10 text-red-400">{error}</div>
       </div>
     );
     if (!challenge) return (
       <div>
+        <BibleReadingAnnouncement />
         <DailyReading navigate={navigate} />
         <div className="text-center p-10">No active challenge found.</div>
       </div>
@@ -783,6 +786,7 @@ const MainContent: React.FC = () => {
     }
     return (
       <div>
+        <BibleReadingAnnouncement />
         <DailyReading navigate={navigate} />
         {!user && challengeStarted && <ChallengeIntro />}
         {!challengeStarted && challenge ? (
