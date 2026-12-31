@@ -659,3 +659,80 @@ html.design-m3-expressive .selah-input:focus {
     border-radius: 9999px !important;
   }
 }
+
+/* Bible in a Year reading calendar */
+html.design-liquid-glass .reading-calendar .reading-calendar-day,
+html.design-liquid-glass .reading-calendar .reading-calendar-arrow {
+  border-radius: 16px;
+  background-color: var(--lg-bg-inset);
+  background-image: var(--lg-sheen);
+  border-color: var(--lg-border);
+  -webkit-backdrop-filter: blur(14px) saturate(160%);
+  backdrop-filter: blur(14px) saturate(160%);
+  box-shadow: inset 0 1px 0 var(--lg-border);
+}
+
+html.design-liquid-glass .reading-calendar .reading-calendar-arrow {
+  border-radius: 9999px;
+  background-color: var(--lg-bg-pill);
+}
+
+html.design-liquid-glass .reading-calendar .reading-calendar-day:hover,
+html.design-liquid-glass .reading-calendar .reading-calendar-arrow:hover:not(:disabled) {
+  border-color: var(--lg-border-accent);
+}
+
+html.design-liquid-glass .reading-calendar .reading-calendar-day.is-completed {
+  background-color: rgba(22, 163, 74, 0.72);
+  border-color: rgba(134, 239, 172, 0.45);
+}
+
+html.design-liquid-glass .reading-calendar .reading-calendar-day.is-today {
+  border-color: #f0b35e;
+}
+
+html.design-liquid-glass .reading-calendar .reading-calendar-day.is-selected {
+  box-shadow: 0 0 0 2px #facc15, inset 0 1px 0 var(--lg-specular-top);
+}
+
+html.design-m3-expressive .reading-calendar .reading-calendar-day {
+  border-radius: 50%;
+  background-color: var(--m3-surface-container-high);
+  border-color: transparent;
+  color: var(--m3-on-surface);
+}
+
+html.design-m3-expressive .reading-calendar .reading-calendar-arrow {
+  border-radius: 9999px;
+  background-color: var(--m3-surface-container-highest);
+  border-color: transparent;
+  color: var(--m3-primary);
+}
+
+html.design-m3-expressive .reading-calendar .reading-calendar-day:active {
+  border-radius: 12px;
+}
+
+html.design-m3-expressive .reading-calendar .reading-calendar-day.is-completed {
+  background-color: rgba(22, 163, 74, 0.8);
+  border-color: #22c55e;
+  color: #fff;
+}
+
+html.design-m3-expressive .reading-calendar .reading-calendar-day.is-today {
+  border-color: var(--m3-primary);
+}
+
+html.design-m3-expressive .reading-calendar .reading-calendar-day.is-selected {
+  box-shadow: 0 0 0 2px #facc15;
+}
+
+html.design-liquid-glass .reading-calendar-select {
+  border-radius: 9999px;
+}
+
+@media (max-width: 359px) {
+  html.design-m3-expressive .reading-calendar .reading-calendar-day {
+    border-radius: 12px;
+  }
+}
