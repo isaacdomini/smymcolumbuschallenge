@@ -1,5 +1,5 @@
 import pool from '../db/pool.js';
-import { computeReadingStreaks, ReadingCompletionRecord, ReadingStreakSummary } from './readingStreaks.js';
+import { computeReadingStreaks, currentCycleYear, ReadingCompletionRecord, ReadingStreakSummary } from './readingStreaks.js';
 import { parseValidTimeZone } from './dailyReading.js';
 
 export const TOTAL_READING_DAYS = 365;
@@ -16,29 +16,36 @@ export const DEFAULT_READING_PREFERENCES: ReadingPreferences = {
     eveningReminderHour: 19,
 };
 
-export async function getCompletedDays(userId: string): Promise<number[]> {
+export async function getCompletedDays(
+    userId: string,
+    timeZone?: string,
+    now: Date = new Date()
+): Promise<number[]> {
+    const cycleYear = currentCycleYear(now, timeZone);
     const result = await pool.query(
-        'SELECT day_number FROM bible_reading_completions WHERE user_id = $1 ORDER BY day_number',
-        [userId]
+        'SELECT day_number FROM bible_reading_completions WHERE user_id = $1 AND cycle_year = $2 ORDER BY day_number',
+        [userId, cycleYear]
     );
-    return result.rows.map((r: any) => r.day_number);
+    return result.rows.map((r: any) => Number(r.day_number));
 }
 
 /**
- * Returns each completion with a timezone-unambiguous UTC timestamp.
+ * Returns all completions across cycles with a timezone-unambiguous UTC timestamp.
  * Uses completed_at_tz when present; falls back to completed_at interpreted in the DB session timezone.
  */
 export async function getUserCompletions(userId: string): Promise<ReadingCompletionRecord[]> {
     const result = await pool.query(
         `SELECT day_number,
+                cycle_year,
                 COALESCE(completed_at_tz, completed_at AT TIME ZONE current_setting('TimeZone')) AS completed_at
          FROM bible_reading_completions
          WHERE user_id = $1
-         ORDER BY day_number`,
+         ORDER BY cycle_year, day_number`,
         [userId]
     );
     return result.rows.map((r: any) => ({
         dayNumber: Number(r.day_number),
+        cycleYear: Number(r.cycle_year),
         completedAt: r.completed_at,
     }));
 }
@@ -48,26 +55,38 @@ export async function getUserReadingProgress(
     timeZone?: string,
     now: Date = new Date()
 ): Promise<{ completedDays: number[]; streaks: ReadingStreakSummary }> {
+    const cycleYear = currentCycleYear(now, timeZone);
     const completions = await getUserCompletions(userId);
     return {
-        completedDays: completions.map(c => c.dayNumber),
+        completedDays: completions
+            .filter(c => c.cycleYear === cycleYear)
+            .map(c => c.dayNumber),
         streaks: computeReadingStreaks(completions, { now, timeZone }),
     };
 }
 
-export async function setDayCompleted(userId: string, dayNumber: number, completed: boolean): Promise<number[]> {
+export async function setDayCompleted(
+    userId: string,
+    dayNumber: number,
+    completed: boolean,
+    timeZone?: string,
+    now: Date = new Date()
+): Promise<number[]> {
+    const cycleYear = currentCycleYear(now, timeZone);
     if (completed) {
         await pool.query(
-            'INSERT INTO bible_reading_completions (user_id, day_number, completed_at_tz) VALUES ($1, $2, NOW()) ON CONFLICT (user_id, day_number) DO NOTHING',
-            [userId, dayNumber]
+            `INSERT INTO bible_reading_completions (user_id, day_number, cycle_year, completed_at_tz)
+             VALUES ($1, $2, $3, $4)
+             ON CONFLICT (user_id, day_number, cycle_year) DO NOTHING`,
+            [userId, dayNumber, cycleYear, now]
         );
     } else {
         await pool.query(
-            'DELETE FROM bible_reading_completions WHERE user_id = $1 AND day_number = $2',
-            [userId, dayNumber]
+            'DELETE FROM bible_reading_completions WHERE user_id = $1 AND day_number = $2 AND cycle_year = $3',
+            [userId, dayNumber, cycleYear]
         );
     }
-    return getCompletedDays(userId);
+    return getCompletedDays(userId, timeZone, now);
 }
 
 export async function getReadingPreferences(userId: string): Promise<ReadingPreferences> {

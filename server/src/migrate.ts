@@ -376,7 +376,137 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
   `ALTER TABLE bible_reading_completions ADD COLUMN IF NOT EXISTS completed_at_tz TIMESTAMPTZ`,
 
   // User's last reported IANA device time zone for local reading reminders and streaks
-  `ALTER TABLE user_reading_preferences ADD COLUMN IF NOT EXISTS time_zone TEXT`
+  `ALTER TABLE user_reading_preferences ADD COLUMN IF NOT EXISTS time_zone TEXT`,
+
+  // Track Bible in a Year completions per yearly cycle so prior-year rows don't block new cycles
+  `ALTER TABLE bible_reading_completions ADD COLUMN IF NOT EXISTS cycle_year INTEGER`,
+
+  // Backfill cycle_year from completed_at_tz (falling back to completed_at in DB session TZ)
+  // converted into user_reading_preferences.time_zone (falling back to America/New_York).
+  // Dates before the 2027-01-01 plan start are assigned to the 2027 cycle.
+  `WITH resolved_tz AS (
+    SELECT p.user_id, tz.name AS time_zone
+    FROM user_reading_preferences p
+    JOIN pg_timezone_names tz ON tz.name = btrim(p.time_zone)
+  )
+  UPDATE bible_reading_completions c
+  SET cycle_year = GREATEST(
+    2027,
+    COALESCE(
+      EXTRACT(YEAR FROM (
+        COALESCE(c.completed_at_tz, c.completed_at AT TIME ZONE current_setting('TimeZone'))
+        AT TIME ZONE COALESCE(target.time_zone, 'America/New_York')
+      ))::INTEGER,
+      2027
+    )
+  )
+  FROM (
+    SELECT c2.ctid, r.time_zone
+    FROM bible_reading_completions c2
+    LEFT JOIN resolved_tz r ON r.user_id = c2.user_id
+    WHERE c2.cycle_year IS NULL
+  ) target
+  WHERE c.ctid = target.ctid
+    AND c.cycle_year IS NULL`,
+
+  // Enforce NOT NULL on cycle_year (guarded so reruns are no-ops)
+  `DO $$ BEGIN
+    IF EXISTS (
+      SELECT 1 FROM information_schema.columns
+      WHERE table_schema = current_schema()
+        AND table_name = 'bible_reading_completions'
+        AND column_name = 'cycle_year'
+        AND is_nullable = 'YES'
+    ) THEN
+      ALTER TABLE bible_reading_completions ALTER COLUMN cycle_year SET NOT NULL;
+    END IF;
+  END $$`,
+
+  // Enforce minimum valid cycle year (guarded so reruns are no-ops)
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = current_schema()
+        AND t.relname = 'bible_reading_completions'
+        AND c.conname = 'bible_reading_completions_cycle_year_check'
+    ) THEN
+      ALTER TABLE bible_reading_completions
+        ADD CONSTRAINT bible_reading_completions_cycle_year_check
+        CHECK (cycle_year >= 2027);
+    END IF;
+  END $$`,
+
+  // Add new unique constraint on (user_id, day_number, cycle_year) BEFORE dropping old primary key
+  `DO $$ BEGIN
+    IF NOT EXISTS (
+      SELECT 1
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = current_schema()
+        AND t.relname = 'bible_reading_completions'
+        AND c.contype IN ('u', 'p')
+        AND (
+          SELECT array_agg(a.attname::text ORDER BY k.ord)
+          FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+        ) = ARRAY['user_id', 'day_number', 'cycle_year']
+    ) THEN
+      ALTER TABLE bible_reading_completions
+        ADD CONSTRAINT bible_reading_completions_user_day_cycle_key
+        UNIQUE (user_id, day_number, cycle_year);
+    END IF;
+  END $$`,
+
+  // Drop old (user_id, day_number) primary key only after the new unique constraint exists
+  `DO $$ BEGIN
+    IF EXISTS (
+      SELECT 1
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = current_schema()
+        AND t.relname = 'bible_reading_completions'
+        AND c.contype IN ('u', 'p')
+        AND (
+          SELECT array_agg(a.attname::text ORDER BY k.ord)
+          FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+        ) = ARRAY['user_id', 'day_number', 'cycle_year']
+    ) AND EXISTS (
+      SELECT 1
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = current_schema()
+        AND t.relname = 'bible_reading_completions'
+        AND c.contype = 'p'
+        AND (
+          SELECT array_agg(a.attname::text ORDER BY k.ord)
+          FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+        ) = ARRAY['user_id', 'day_number']
+    ) THEN
+      EXECUTE (
+        SELECT format('ALTER TABLE %I.%I DROP CONSTRAINT %I', n.nspname, t.relname, c.conname)
+        FROM pg_constraint c
+        JOIN pg_class t ON t.oid = c.conrelid
+        JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = current_schema()
+          AND t.relname = 'bible_reading_completions'
+          AND c.contype = 'p'
+          AND (
+            SELECT array_agg(a.attname::text ORDER BY k.ord)
+            FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+            JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+          ) = ARRAY['user_id', 'day_number']
+        LIMIT 1
+      );
+    END IF;
+  END $$`
 ];
 
 async function runMigrations() {

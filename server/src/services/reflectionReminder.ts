@@ -2,6 +2,7 @@ import pool from '../db/pool.js';
 import { getDailyReading, todayInPlanZone, PLAN_TIME_ZONE, resolveTimeZone } from './dailyReading.js';
 import { sendPushToSubscriptionRows, PushDeliveryResult, PushSubscriptionRow } from './push.js';
 import { getUserCompletions } from './bibleReadingProgress.js';
+import { currentCycleYear } from './readingStreaks.js';
 import {
     type PushPayload,
     READING_REMINDER_TITLE,
@@ -226,14 +227,17 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
 
             let completions: Awaited<ReturnType<typeof getUserCompletions>> | null = null;
             let completedToday = false;
+            const userCycleYear = currentCycleYear(now, schedule.timeZone);
             if (schedule.day !== null) {
                 if (schedule.eveningDue) {
                     completions = await getUserCompletions(u.user_id);
-                    completedToday = completions.some(c => c.dayNumber === schedule.day);
+                    completedToday = completions.some(
+                        c => c.dayNumber === schedule.day && c.cycleYear === userCycleYear
+                    );
                 } else {
                     const exists = await pool.query(
-                        `SELECT 1 FROM bible_reading_completions WHERE user_id = $1 AND day_number = $2 LIMIT 1`,
-                        [u.user_id, schedule.day]
+                        `SELECT 1 FROM bible_reading_completions WHERE user_id = $1 AND day_number = $2 AND cycle_year = $3 LIMIT 1`,
+                        [u.user_id, schedule.day, userCycleYear]
                     );
                     completedToday = (exists.rowCount ?? 0) > 0;
                 }
