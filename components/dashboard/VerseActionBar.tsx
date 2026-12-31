@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 import { SelectedVerse, groupSelectedVerses } from '../../utils/verses';
 
 interface VerseActionBarProps {
@@ -22,7 +23,7 @@ const VerseActionBar: React.FC<VerseActionBarProps> = ({
   onToggleSave,
   onClear,
 }) => {
-  if (selectedVerses.length === 0) return null;
+  if (selectedVerses.length === 0 || typeof document === 'undefined') return null;
 
   const groups = groupSelectedVerses(selectedVerses);
   const label = groups.length === 1
@@ -35,7 +36,7 @@ const VerseActionBar: React.FC<VerseActionBarProps> = ({
       : 'calc(var(--selah-bottom-nav-height, 4rem) + 10.5rem + env(safe-area-inset-bottom, 0px))')
     : 'calc(var(--selah-bottom-nav-height, 4rem) + 0.75rem + env(safe-area-inset-bottom, 0px))';
 
-  return (
+  return createPortal(
     <div
       role="toolbar"
       aria-label="Verse actions"
@@ -102,7 +103,8 @@ const VerseActionBar: React.FC<VerseActionBarProps> = ({
           {isAllSaved ? 'Saved' : 'Save'}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
