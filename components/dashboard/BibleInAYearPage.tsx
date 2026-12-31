@@ -47,6 +47,7 @@ interface Preferences {
 }
 
 const DEFAULT_PREFS: Preferences = { readingRemindersEnabled: true, morningReminderHour: 5, eveningReminderHour: 19 };
+const AUTO_COMPLETE_BUFFER_MS = 20_000;
 
 function readLocationParts(locationPath?: string): { pathname: string; search: string; hash: string } {
   const rawLoc = locationPath ?? `${window.location.pathname}${window.location.search}${window.location.hash}`;
@@ -131,6 +132,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const [streakActiveToday, setStreakActiveToday] = useState(false);
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFS);
   const [savingDay, setSavingDay] = useState<number | null>(null);
+  const [autoCompleteReadyKey, setAutoCompleteReadyKey] = useState<string | null>(null);
   const [celebration, setCelebration] = useState<{ day: number | null; key: number }>({ day: null, key: 0 });
   const [prefsStatus, setPrefsStatus] = useState<string | null>(null);
   const [showGrid, setShowGrid] = useState(!isFullReading);
@@ -488,10 +490,27 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
   const currentDay = data?.day ?? null;
   const readingCount = data?.readings.length ?? 0;
+  const readingBufferKey =
+    isFullReading && !loading && !error && currentDay !== null && readingCount > 0
+      ? `${currentDay}:${reloadKey}`
+      : null;
+
+  // Delay the progress circle and auto-complete after a reading day loads so
+  // scrolling down to check the length doesn't mark it completed right away.
+  useEffect(() => {
+    setAutoCompleteReadyKey(null);
+    if (!readingBufferKey) return;
+    const timer = window.setTimeout(() => {
+      setAutoCompleteReadyKey(readingBufferKey);
+    }, AUTO_COMPLETE_BUFFER_MS);
+    return () => window.clearTimeout(timer);
+  }, [readingBufferKey]);
+
+  const readingBufferReady = readingBufferKey !== null && autoCompleteReadyKey === readingBufferKey;
 
   // Scroll to complete: watch a sentinel at the end of the displayed reading passages.
   useEffect(() => {
-    if (!isFullReading) return;
+    if (!isFullReading || !readingBufferReady) return;
     if (!user || progressLoadedFor !== user.id) return;
     if (currentDay === null || loading || error || readingCount === 0) return;
     if (completedDaysRef.current.includes(currentDay)) return;
@@ -685,7 +704,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       scrollTarget.removeEventListener('touchmove', clearProgrammaticScroll);
       window.removeEventListener('keydown', onUserScrollIntentKey);
     };
-  }, [isFullReading, user, progressLoadedFor, currentDay, loading, error, readingCount, lang, fontSizeStep, markDayCompleted]);
+  }, [isFullReading, readingBufferReady, user, progressLoadedFor, currentDay, loading, error, readingCount, lang, fontSizeStep, markDayCompleted]);
 
   const version = lang === 'ml' ? 'poc' : 'nrsvue';
   const ml = lang === 'ml';
@@ -1670,7 +1689,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
 
-      {isFullReading && data && !error && data.readings.length > 0 && selectedVerses.length === 0 && (
+      {readingBufferReady && data && selectedVerses.length === 0 && (
         <ReadingProgressCircle
           contentRef={readingContentRef}
           scrollAnchorRef={readingTopRef}
