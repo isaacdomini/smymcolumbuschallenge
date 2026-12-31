@@ -5,9 +5,11 @@ export interface PushPayload {
     title: string;
     body: string;
     url?: string;
+    type?: string;
 }
 
 export const READING_REMINDER_TITLE = 'Bible in a Year';
+export const READING_REMINDER_TYPE = 'reading_reminder';
 export const GUEST_REMINDER_HOUR = 5;
 
 /** Latest local hour at which a failed reminder is retried. */
@@ -18,7 +20,8 @@ export const readingPageUrl = (day: number) => `/bible-in-a-year/${day}`;
 export const REFLECTION_FALLBACK: PushPayload = {
     title: READING_REMINDER_TITLE,
     body: "Take a few minutes to read today's Bible in a Year reading and reflection.",
-    url: '/bible-in-a-year',
+    url: '/bible-in-a-year/today',
+    type: READING_REMINDER_TYPE,
 };
 
 export interface ReadingLike {
@@ -42,6 +45,7 @@ export function buildReflectionReminderPayload(reading: ReadingLike | null): Pus
                 ? `Today's Bible in a Year reading (Day ${reading.day}): ${summary}. Tap to read it.`
                 : `Today's Bible in a Year reading (Day ${reading.day}) is ready. Tap to read and reflect.`,
             url: readingPageUrl(reading.day),
+            type: READING_REMINDER_TYPE,
         };
     }
     return { ...REFLECTION_FALLBACK };
@@ -58,6 +62,7 @@ export function buildEveningReminderPayload(reading: ReadingLike | null, current
                 ? `${streakPrefix}Still time for today's Bible in a Year reading (Day ${reading.day}): ${summary}.`
                 : `${streakPrefix}Still time for today's Bible in a Year reading (Day ${reading.day}).`,
             url: readingPageUrl(reading.day),
+            type: READING_REMINDER_TYPE,
         };
     }
     return {
