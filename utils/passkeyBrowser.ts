@@ -1,10 +1,13 @@
 import { Capacitor } from '@capacitor/core';
 
 export const PASSKEYS_URL = 'https://smymgame.tesarsoft.com/profile#passkeys';
+export const ANDROID_CHROME_PASSKEYS_URL =
+  'googlechrome://navigate?url=https://smymgame.tesarsoft.com/profile#passkeys';
 export const IOS_SAFARI_PASSKEYS_URL = 'x-safari-https://smymgame.tesarsoft.com/profile#passkeys';
 
 export type OpenPasskeysResult =
   | { method: 'browser-plugin' }
+  | { method: 'android-chrome' }
   | { method: 'ios-safari' }
   | { method: 'window-open' }
   | { method: 'copied' }
@@ -59,10 +62,27 @@ export async function copyPasskeysUrl(url: string = PASSKEYS_URL): Promise<boole
   }
 }
 
+function launchSameWindowUrl(url: string): void {
+  if (typeof document !== 'undefined' && document.body) {
+    const link = document.createElement('a');
+    link.href = url;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    try {
+      link.click();
+    } finally {
+      link.remove();
+    }
+    return;
+  }
+  window.location.href = url;
+}
+
 export interface OpenPasskeysDeps {
   native: boolean;
   platform: string;
   browserPlugin: BrowserPluginLike | null;
+  openExternalUrl: (url: string) => void;
   openWindow: (url: string, target: string) => unknown;
   copyUrl: (url: string) => Promise<boolean>;
 }
@@ -70,11 +90,14 @@ export interface OpenPasskeysDeps {
 /**
  * Opens the passkeys page outside the native WebView when supported.
  *
- * On Android builds without @capacitor/browser (including v2.1.0), neither
- * window.open() nor intent:// can escape Capacitor's Bridge.launchIntent()
- * for an allowNavigation host (and Bridge never calls Intent.parseUri), so
- * fall back to copying the URL instead of triggering ERR_UNKNOWN_URL_SCHEME
- * or a silent no-op.
+ * On Android builds without @capacitor/browser (including v2.1.0), navigate
+ * same-window to the unencoded googlechrome://navigate?url=... URI. Its host
+ * ("navigate") is not in allowNavigation, so Capacitor's Bridge.launchIntent()
+ * hands it to Android via Intent.ACTION_VIEW and returns true even on
+ * ActivityNotFoundException (keeping the WebView off an error page). The inner
+ * URL must stay unencoded because Chromium's
+ * ExternalNavigationHandler.getUrlFromSelfSchemeUrl() strips the prefix with
+ * substring() without URL-decoding.
  *
  * On iOS builds without @capacitor/browser, window.open(..., '_blank') with
  * x-safari-https:// triggers WKWebView's createWebViewWith handler, which
@@ -83,7 +106,8 @@ export interface OpenPasskeysDeps {
 export async function openPasskeysExternallyWithDeps(
   deps: OpenPasskeysDeps,
   url: string = PASSKEYS_URL,
-  iosSafariUrl: string = IOS_SAFARI_PASSKEYS_URL
+  iosSafariUrl: string = IOS_SAFARI_PASSKEYS_URL,
+  androidChromeUrl: string = ANDROID_CHROME_PASSKEYS_URL
 ): Promise<OpenPasskeysResult> {
   if (deps.native && deps.browserPlugin) {
     try {
@@ -96,8 +120,13 @@ export async function openPasskeysExternallyWithDeps(
   }
 
   if (deps.native && deps.platform === 'android') {
-    const copied = await deps.copyUrl(url);
-    return { method: copied ? 'copied' : 'copy-failed' };
+    try {
+      deps.openExternalUrl(androidChromeUrl);
+      return { method: 'android-chrome' };
+    } catch {
+      const copied = await deps.copyUrl(url);
+      return { method: copied ? 'copied' : 'copy-failed' };
+    }
   }
 
   if (deps.native && deps.platform === 'ios') {
@@ -124,6 +153,7 @@ export async function openPasskeysExternally(): Promise<OpenPasskeysResult> {
     native: Capacitor.isNativePlatform(),
     platform: Capacitor.getPlatform(),
     browserPlugin: getNativeBrowserPlugin(),
+    openExternalUrl: launchSameWindowUrl,
     openWindow: (url, target) => window.open(url, target),
     copyUrl: copyPasskeysUrl,
   });

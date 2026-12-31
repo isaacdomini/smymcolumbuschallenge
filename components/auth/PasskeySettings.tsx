@@ -5,7 +5,6 @@ import { Capacitor } from '@capacitor/core';
 import {
   PASSKEYS_URL,
   copyPasskeysUrl,
-  hasNativeBrowserPlugin,
   openPasskeysExternally,
 } from '../../utils/passkeyBrowser';
 
@@ -32,7 +31,7 @@ const PasskeySettings: React.FC<{ locationPath?: string }> = ({ locationPath }) 
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const [removingId, setRemovingId] = useState<string | null>(null);
-  const [linkStatus, setLinkStatus] = useState<'copied' | 'copy-failed' | null>(null);
+  const [linkStatus, setLinkStatus] = useState<'android-chrome' | 'copied' | 'copy-failed' | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -99,12 +98,14 @@ const PasskeySettings: React.FC<{ locationPath?: string }> = ({ locationPath }) 
   const platform = Capacitor.getPlatform();
   const isAndroidNative = native && platform === 'android';
   const isIOSNative = native && platform === 'ios';
-  const hasBrowserPlugin = hasNativeBrowserPlugin();
-  const androidCopyOnly = isAndroidNative && !hasBrowserPlugin;
 
   const openPasskeysInBrowser = async () => {
     const result = await openPasskeysExternally();
-    if (result.method === 'copied' || result.method === 'copy-failed') {
+    if (
+      result.method === 'android-chrome' ||
+      result.method === 'copied' ||
+      result.method === 'copy-failed'
+    ) {
       setLinkStatus(result.method);
     } else {
       setLinkStatus(null);
@@ -190,9 +191,7 @@ const PasskeySettings: React.FC<{ locationPath?: string }> = ({ locationPath }) 
           <p className="text-gray-300">
             {native
               ? isAndroidNative
-                ? androidCopyOnly
-                  ? 'Passkeys are not enabled in this version of the Selah Android app yet. Update the app once available, or copy this link and open it in Chrome to set up a passkey.'
-                  : 'Passkeys are not enabled in this version of the Selah Android app yet. Update the app once available, or open Selah in Chrome to set up a passkey.'
+                ? 'Passkeys are not enabled in this version of the Selah Android app yet. Update the app once available, or open Selah in Chrome to set up a passkey.'
                 : isIOSNative
                   ? 'Passkeys are not available in this version of the Selah iOS app. Update the app, or open Selah in Safari to set up a passkey.'
                   : 'Passkeys are not available in this version of the app. Update the app, or open Selah in your browser to set up a passkey.'
@@ -205,23 +204,19 @@ const PasskeySettings: React.FC<{ locationPath?: string }> = ({ locationPath }) 
                 onClick={openPasskeysInBrowser}
                 className="selah-btn-secondary bg-gray-800 hover:bg-gray-700 border border-gray-600 text-yellow-400 font-semibold py-2 px-4 rounded-lg text-sm transition-colors"
               >
-                {androidCopyOnly
-                  ? linkStatus === 'copied' ? 'Link Copied' : 'Copy Link for Chrome'
-                  : isAndroidNative
-                    ? 'Open in Chrome'
-                    : isIOSNative
-                      ? 'Open in Safari'
-                      : 'Open in Browser'}
+                {isAndroidNative
+                  ? 'Open in Chrome'
+                  : isIOSNative
+                    ? 'Open in Safari'
+                    : 'Open in Browser'}
               </button>
-              {!androidCopyOnly && (
-                <button
-                  type="button"
-                  onClick={handleCopyPasskeysLink}
-                  className="text-sm text-gray-400 hover:text-yellow-400 px-2 py-2 transition-colors"
-                >
-                  {linkStatus === 'copied' ? 'Link copied' : 'Copy link'}
-                </button>
-              )}
+              <button
+                type="button"
+                onClick={handleCopyPasskeysLink}
+                className="text-sm text-gray-400 hover:text-yellow-400 px-2 py-2 transition-colors"
+              >
+                {linkStatus === 'copied' ? 'Link copied' : 'Copy link'}
+              </button>
             </div>
           )}
           {native && linkStatus && (
@@ -229,7 +224,9 @@ const PasskeySettings: React.FC<{ locationPath?: string }> = ({ locationPath }) 
               <p className={`text-sm ${linkStatus === 'copied' ? 'text-green-400' : 'text-gray-300'}`}>
                 {linkStatus === 'copied'
                   ? `Link copied. Open ${isAndroidNative ? 'Chrome' : isIOSNative ? 'Safari' : 'your browser'} and paste it to set up a passkey.`
-                  : `Copy the link below and open it in ${isAndroidNative ? 'Chrome' : isIOSNative ? 'Safari' : 'your browser'} to set up a passkey.`}
+                  : linkStatus === 'android-chrome'
+                    ? "If Chrome didn't open, copy the link below and open it in Chrome to set up a passkey."
+                    : `Copy the link below and open it in ${isAndroidNative ? 'Chrome' : isIOSNative ? 'Safari' : 'your browser'} to set up a passkey.`}
               </p>
               <input
                 type="text"
