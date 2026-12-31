@@ -45,6 +45,8 @@ import { StatusBar, Style } from '@capacitor/status-bar';
 import { App as CapacitorApp, URLOpenListenerEvent } from '@capacitor/app';
 import { PushNotifications } from '@capacitor/push-notifications';
 import { refreshLocalReadingReminders, registerLocalReminderTapHandler } from './services/localReadingReminders';
+import { registerNativePushTapHandler } from './hooks/usePushNotifications';
+import { sanitizeInternalPath } from './utils/notificationRoutes';
 import { Badge } from '@capawesome/capacitor-badge';
 import { IonApp, IonContent, IonRefresher, IonRefresherContent, type RefresherEventDetail } from '@ionic/react';
 import { version as APP_VERSION } from './package.json';
@@ -347,8 +349,22 @@ const MainContent: React.FC = () => {
     };
 
     // Local reading reminders (native builds with the plugin): rebuild on open and on resume.
+    const navigateFromNotification = (rawPath: string) => {
+      const safePath = sanitizeInternalPath(rawPath, window.location.origin);
+      if (!safePath) return;
+      const current = window.location.pathname + window.location.search + window.location.hash;
+      navigateRef.current(safePath, undefined, { replace: current === safePath });
+    };
     refreshLocalReadingReminders().catch(() => { });
-    registerLocalReminderTapHandler((path) => navigateRef.current(path)).catch(() => { });
+    registerLocalReminderTapHandler(navigateFromNotification).catch(() => { });
+    registerNativePushTapHandler(navigateFromNotification).catch(() => { });
+    const handleServiceWorkerMessage = (event: MessageEvent) => {
+      const msg = event.data;
+      if (msg && msg.type === 'NOTIFICATION_NAVIGATE' && typeof msg.path === 'string') {
+        navigateFromNotification(msg.path);
+      }
+    };
+    navigator.serviceWorker?.addEventListener('message', handleServiceWorkerMessage);
     if (Capacitor.isNativePlatform()) {
       CapacitorApp.addListener('resume', () => {
         refreshLocalReadingReminders().catch(() => { });
@@ -498,10 +514,13 @@ const MainContent: React.FC = () => {
       CapacitorApp.addListener('resume', checkMinimumVersion);
     }
 
+    return () => {
+      navigator.serviceWorker?.removeEventListener('message', handleServiceWorkerMessage);
+    };
   }, []);
 
 
-  const navigateRef = useRef<(path: string) => void>(() => { });
+  const navigateRef = useRef<(path: string, state?: any, options?: { replace?: boolean }) => void>(() => { });
 
   const navigate = useCallback((path: string, state?: any, options?: { replace?: boolean }) => {
     if (options?.replace) {

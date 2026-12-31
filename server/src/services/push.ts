@@ -154,6 +154,53 @@ const logNotification = async (userId: string | null, type: string, recipient: s
 
 // --- Helper Functions for Sending ---
 
+export interface PushPayload {
+    title: string;
+    body: string;
+    url?: string;
+    type?: string;
+}
+
+const CONTROL_CHARS_RE = /[\u0000-\u001f\u007f]/;
+
+/** Keep push navigation targets to safe internal paths. */
+export function sanitizePushUrl(raw: unknown): string {
+    if (typeof raw !== 'string') return '/';
+    const trimmed = raw.trim();
+    if (!trimmed || !trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\') || CONTROL_CHARS_RE.test(trimmed)) {
+        return '/';
+    }
+    try {
+        const parsed = new URL(trimmed, 'https://selah.invalid');
+        if (parsed.origin !== 'https://selah.invalid' || !parsed.pathname.startsWith('/') || parsed.pathname.startsWith('//')) {
+            return '/';
+        }
+        return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    } catch {
+        return '/';
+    }
+}
+
+/** Flat string data dictionary shared across FCM, APNs, and web push payloads. */
+export function buildPushData(payload: Pick<PushPayload, 'url' | 'type'>): Record<string, string> {
+    const data: Record<string, string> = {
+        url: sanitizePushUrl(payload.url),
+    };
+    if (typeof payload.type === 'string' && payload.type.trim()) {
+        data.type = payload.type.trim();
+    }
+    return data;
+}
+
+/**
+ * APNs custom payload. Sets keys at the top level of userInfo (where Capacitor iOS
+ * reads notification.data.*) and keeps the nested `data` object for older clients.
+ */
+export function buildApnsPayload(payload: Pick<PushPayload, 'url' | 'type'>): Record<string, any> {
+    const data = buildPushData(payload);
+    return { ...data, data };
+}
+
 /** Outcome of a push send. retryableFailures are transient errors worth retrying; permanentFailures are dead tokens or unsendable rows. */
 export interface PushDeliveryResult {
     targeted: number;
@@ -218,7 +265,7 @@ export const buildAudienceQuery = (audience: PushAudience, userIds: string[] | n
     }
 };
 
-async function dispatchToSubscriptions(rows: PushSubscriptionRow[], payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> {
+async function dispatchToSubscriptions(rows: PushSubscriptionRow[], payload: PushPayload): Promise<PushDeliveryResult> {
     const subscriptions = dedupeSubscriptions(rows);
     const webSubscriptions = subscriptions.filter(isWebSubscription);
     const androidTokens = subscriptions.filter(s => s.platform === 'android' && s.device_token).map(s => s.device_token as string);
@@ -238,12 +285,12 @@ async function dispatchToSubscriptions(rows: PushSubscriptionRow[], payload: { t
 }
 
 /** Send to every subscription matching the audience. Returns the number of devices targeted. */
-export const sendPushToAudience = async (audience: PushAudience, payload: { title: string, body: string, url?: string }, userIds: string[] | null = null): Promise<number> => {
+export const sendPushToAudience = async (audience: PushAudience, payload: PushPayload, userIds: string[] | null = null): Promise<number> => {
     return (await sendPushToAudienceWithResult(audience, payload, userIds)).targeted;
 };
 
 /** Same as sendPushToAudience but reports how many deliveries succeeded or failed. Throws if subscriptions can't be loaded. */
-export const sendPushToAudienceWithResult = async (audience: PushAudience, payload: { title: string, body: string, url?: string }, userIds: string[] | null = null): Promise<PushDeliveryResult> => {
+export const sendPushToAudienceWithResult = async (audience: PushAudience, payload: PushPayload, userIds: string[] | null = null): Promise<PushDeliveryResult> => {
     const { query, params } = buildAudienceQuery(audience, userIds);
     const result = await pool.query(query, params);
     if (result.rows.length === 0) return emptyDelivery();
@@ -252,13 +299,19 @@ export const sendPushToAudienceWithResult = async (audience: PushAudience, paylo
 };
 
 
-async function sendWebPush(subscriptions: any[], payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> {
+async function sendWebPush(subscriptions: any[], payload: PushPayload): Promise<PushDeliveryResult> {
     const outcome = emptyDelivery();
     outcome.targeted = subscriptions.length;
+    const data = buildPushData(payload);
+    const webPayload = {
+        ...payload,
+        url: data.url,
+        ...(data.type ? { type: data.type } : {}),
+    };
     const webPushPromises = subscriptions.map(async (sub) => {
         const pushSubscription = { endpoint: sub.endpoint, keys: sub.keys };
         try {
-            await webpush.sendNotification(pushSubscription, JSON.stringify(payload));
+            await webpush.sendNotification(pushSubscription, JSON.stringify(webPayload));
             await logNotification(sub.user_id, 'push_web', sub.endpoint, payload, 'sent');
             outcome.delivered++;
         } catch (error: any) {
@@ -278,7 +331,7 @@ async function sendWebPush(subscriptions: any[], payload: { title: string, body:
     return outcome;
 }
 
-async function sendFirebasePush(tokens: string[], payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> {
+async function sendFirebasePush(tokens: string[], payload: PushPayload): Promise<PushDeliveryResult> {
     const outcome = emptyDelivery();
     outcome.targeted = tokens.length;
     if (!firebaseApp) {
@@ -292,9 +345,7 @@ async function sendFirebasePush(tokens: string[], payload: { title: string, body
             title: payload.title,
             body: payload.body,
         },
-        data: {
-            url: payload.url || '/',
-        },
+        data: buildPushData(payload),
         tokens: tokens,
     };
 
@@ -341,7 +392,7 @@ async function sendFirebasePush(tokens: string[], payload: { title: string, body
     return outcome;
 }
 
-async function sendApplePush(tokens: string[], payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> {
+async function sendApplePush(tokens: string[], payload: PushPayload): Promise<PushDeliveryResult> {
     const outcome = emptyDelivery();
     outcome.targeted = tokens.length;
     if (!apnProvider) {
@@ -364,7 +415,7 @@ async function sendApplePush(tokens: string[], payload: { title: string, body: s
         title: payload.title,
         body: payload.body,
     };
-    notification.payload = { data: { url: payload.url || '/' } };
+    notification.payload = buildApnsPayload(payload);
     notification.topic = bundleId; // Your app's bundle ID
 
     try {
@@ -411,7 +462,7 @@ async function sendApplePush(tokens: string[], payload: { title: string, body: s
 
 
 // --- Main Orchestration Function ---
-export const sendPushNotification = async (userId: string, payload: { title: string, body: string, url?: string }) => {
+export const sendPushNotification = async (userId: string, payload: PushPayload) => {
     try {
         await sendPushNotificationWithResult(userId, payload);
     } catch (error) {
@@ -420,13 +471,13 @@ export const sendPushNotification = async (userId: string, payload: { title: str
 };
 
 /** Send to specific subscription rows and report delivery outcome. */
-export const sendPushToSubscriptionRows = async (rows: PushSubscriptionRow[], payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> => {
+export const sendPushToSubscriptionRows = async (rows: PushSubscriptionRow[], payload: PushPayload): Promise<PushDeliveryResult> => {
     if (rows.length === 0) return emptyDelivery();
     return dispatchToSubscriptions(rows, payload);
 };
 
 /** Same as sendPushNotification but reports delivery outcome. Throws if subscriptions can't be loaded. */
-export const sendPushNotificationWithResult = async (userId: string, payload: { title: string, body: string, url?: string }): Promise<PushDeliveryResult> => {
+export const sendPushNotificationWithResult = async (userId: string, payload: PushPayload): Promise<PushDeliveryResult> => {
     const result = await pool.query(
         'SELECT * FROM push_subscriptions WHERE user_id = $1 ORDER BY id',
         [userId]
@@ -439,7 +490,7 @@ export const sendPushNotificationWithResult = async (userId: string, payload: { 
 };
 
 /** userIds === null sends to every subscription (logged-in users and guests). */
-export const sendBatchPushNotification = async (userIds: string[] | null, payload: { title: string, body: string, url?: string }) => {
+export const sendBatchPushNotification = async (userIds: string[] | null, payload: PushPayload) => {
     try {
         await sendPushToAudience(userIds ? 'groups' : 'all', payload, userIds);
     } catch (error) {

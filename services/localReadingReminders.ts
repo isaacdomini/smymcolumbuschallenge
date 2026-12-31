@@ -4,6 +4,15 @@ import { apiFetch } from './api';
 import { storage } from '../utils/storage';
 import { getDeviceId, getPushAuthHeaders, enqueueDeviceWrite, getPushSessionEpoch } from '../hooks/pushDevice';
 import { withDeviceTimeZone } from '../components/dashboard/bibleReadingShared';
+import {
+  READING_REMINDER_TYPE,
+  localDateString,
+  planDayForLocalDate,
+  resolveNotificationPath,
+  todayReadingPath,
+} from '../utils/notificationRoutes';
+
+export { planDayForLocalDate };
 
 // Native apps that ship @capacitor/local-notifications schedule Bible in a Year reading
 // reminders on the device, in the device's local time. Web browsers and older app builds
@@ -44,24 +53,7 @@ function isReminderId(id: number): boolean {
   return Number.isInteger(id) && id >= ID_BASE && id < ID_RANGE_END;
 }
 
-function pad(n: number): string {
-  return String(n).padStart(2, '0');
-}
-
-function localDateStr(d: Date): string {
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
-}
-
-function dayOfYear(dateStr: string): number {
-  const [y, m, d] = dateStr.split('-').map(Number);
-  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(y, 0, 1)) / 86400000) + 1;
-}
-
-/** Plan day for a device-local calendar date, matching the server's schedule rules. */
-export function planDayForLocalDate(dateStr: string): number {
-  if (dateStr < PLAN_START) return 1;
-  return Math.min(dayOfYear(dateStr), TOTAL_DAYS);
-}
+const localDateStr = localDateString;
 
 async function readJson<T>(key: string): Promise<T | null> {
   try {
@@ -212,7 +204,7 @@ function buildNotifications(inputs: ScheduleInputs, titles: Titles, now: Date) {
         title: 'Bible in a Year',
         body,
         schedule: { at, allowWhileIdle: true },
-        extra: { url: `/bible-in-a-year/${day}`, day, slot, date: dateStr },
+        extra: { url: `/bible-in-a-year/${day}`, day, slot, date: dateStr, type: READING_REMINDER_TYPE },
       });
     }
   }
@@ -369,11 +361,20 @@ export async function registerLocalReminderTapHandler(
   tapListenerRegistered = true;
   try {
     await LocalNotifications.addListener('localNotificationActionPerformed', (action) => {
+      if (action?.actionId === 'dismiss') return;
       const extra = action?.notification?.extra ?? {};
-      let path: string | null = null;
-      if (typeof extra.url === 'string' && extra.url.startsWith('/bible-in-a-year')) path = extra.url;
-      else if (Number.isInteger(Number(extra.day)) && Number(extra.day) >= 1 && Number(extra.day) <= 365) {
-        path = `/bible-in-a-year/${Number(extra.day)}`;
+      let path = resolveNotificationPath({
+        data: extra,
+        title: action?.notification?.title,
+        allowedOrigin: window.location.origin,
+      });
+      if (!path) {
+        const day = Number(extra.day);
+        if (Number.isInteger(day) && day >= 1 && day <= TOTAL_DAYS) {
+          path = isReminderId(Number(action?.notification?.id))
+            ? todayReadingPath()
+            : `/bible-in-a-year/${day}`;
+        }
       }
       if (path) navigate(path);
     });
