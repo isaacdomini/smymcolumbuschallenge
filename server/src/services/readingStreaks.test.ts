@@ -1,6 +1,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeReadingStreaks, scheduledDateForDay } from './readingStreaks.js';
+import {
+  hourInPlanZone,
+  isBeforePlanStart,
+  evaluateUserReminderSchedule,
+  evaluateUserEveningStreakReminder,
+} from './readingReminderSchedule.js';
+import { parseValidTimeZone } from './dailyReading.js';
 
 describe('computeReadingStreaks', () => {
   it('builds a streak across consecutive on-time days', () => {
@@ -190,5 +197,208 @@ describe('computeReadingStreaks', () => {
     assert.equal(scheduledDateForDay(1), '2027-01-01');
     assert.equal(scheduledDateForDay(32), '2027-02-01');
     assert.equal(scheduledDateForDay(365), '2027-12-31');
+  });
+
+  it('evaluates the same UTC instant differently in Asia/Kolkata vs America/Los_Angeles', () => {
+    // 2027-01-01T19:00:00Z is:
+    //   - 2027-01-02 00:30 IST in Asia/Kolkata (Day 2 has started)
+    //   - 2027-01-01 11:00 PST in America/Los_Angeles (still Day 1)
+    const completions = [
+      { dayNumber: 1, completedAt: '2027-01-01T10:00:00Z' }, // Jan 1 in both zones
+      { dayNumber: 2, completedAt: '2027-01-01T18:45:00Z' }, // Jan 2 00:15 IST (on time), Jan 1 10:45 PST (early!)
+    ];
+    const now = new Date('2027-01-01T19:00:00Z');
+
+    assert.deepEqual(
+      computeReadingStreaks(completions, { now, timeZone: 'Asia/Kolkata' }),
+      { currentStreak: 2, longestStreak: 2, streakActiveToday: true }
+    );
+    assert.deepEqual(
+      computeReadingStreaks(completions, { now, timeZone: 'America/Los_Angeles' }),
+      { currentStreak: 1, longestStreak: 1, streakActiveToday: true }
+    );
+  });
+
+  it('counts Day 1 on Jan 1, 2027 in Asia/Kolkata while ET is still Dec 31, 2026', () => {
+    // 2026-12-31T20:00:00Z is:
+    //   - 2027-01-01 01:30 IST in Asia/Kolkata (plan started!)
+    //   - 2026-12-31 15:00 EST in America/New_York (still preview mode)
+    const now = new Date('2026-12-31T20:00:00Z');
+    const completions = [{ dayNumber: 1, completedAt: '2026-12-31T19:00:00Z' }];
+
+    assert.deepEqual(
+      computeReadingStreaks(completions, { now, timeZone: 'Asia/Kolkata' }),
+      { currentStreak: 1, longestStreak: 1, streakActiveToday: true }
+    );
+    assert.deepEqual(
+      computeReadingStreaks(completions, { now, timeZone: 'America/New_York' }),
+      { currentStreak: 0, longestStreak: 0, streakActiveToday: false }
+    );
+  });
+});
+
+describe('parseValidTimeZone', () => {
+  it('accepts valid IANA zones and returns null for missing or invalid values', () => {
+    assert.equal(parseValidTimeZone('Asia/Kolkata'), 'Asia/Kolkata');
+    assert.equal(parseValidTimeZone(' America/Los_Angeles '), 'America/Los_Angeles');
+    assert.equal(parseValidTimeZone('Pacific/Auckland'), 'Pacific/Auckland');
+    assert.equal(parseValidTimeZone(undefined), null);
+    assert.equal(parseValidTimeZone(''), null);
+    assert.equal(parseValidTimeZone('Mars/Olympus_Mons'), null);
+  });
+});
+
+describe('local time zone reminder scheduling', () => {
+  it('computes hourInPlanZone in each user time zone', () => {
+    // 2027-01-01T00:00:00Z:
+    //   America/New_York:    2026-12-31 19:00 (19)
+    //   America/Los_Angeles: 2026-12-31 16:00 (16)
+    //   Asia/Kolkata:        2027-01-01 05:30 (5)
+    //   Pacific/Auckland:    2027-01-01 13:00 (13)
+    const now = new Date('2027-01-01T00:00:00Z');
+    assert.equal(hourInPlanZone(now), 19);
+    assert.equal(hourInPlanZone(now, 'America/New_York'), 19);
+    assert.equal(hourInPlanZone(now, 'America/Los_Angeles'), 16);
+    assert.equal(hourInPlanZone(now, 'Asia/Kolkata'), 5);
+    assert.equal(hourInPlanZone(now, 'Pacific/Auckland'), 13);
+    assert.equal(hourInPlanZone(now, 'Invalid/Zone'), 19);
+  });
+
+  it('starts the plan per user time zone rather than blocking on ET', () => {
+    // 2027-01-01T00:00:00Z: Jan 1 in Kolkata/Auckland, still Dec 31 in ET/LA
+    const now = new Date('2027-01-01T00:00:00Z');
+    assert.equal(isBeforePlanStart(null, now, 'America/New_York'), true);
+    assert.equal(isBeforePlanStart(null, now, 'America/Los_Angeles'), true);
+    assert.equal(isBeforePlanStart(null, now, 'Asia/Kolkata'), false);
+    assert.equal(isBeforePlanStart(null, now, 'Pacific/Auckland'), false);
+
+    const kolkata = evaluateUserReminderSchedule({
+      timeZone: 'Asia/Kolkata',
+      now,
+      enabled: true,
+      morningHour: 5,
+      eveningHour: 19,
+      completedDays: [],
+    });
+    assert.equal(kolkata.beforePlanStart, false);
+    assert.equal(kolkata.date, '2027-01-01');
+    assert.equal(kolkata.hour, 5);
+    assert.equal(kolkata.day, 1);
+    assert.equal(kolkata.morningDue, true);
+    assert.equal(kolkata.eveningDue, false);
+
+    const la = evaluateUserReminderSchedule({
+      timeZone: 'America/Los_Angeles',
+      now,
+      enabled: true,
+      morningHour: 5,
+      eveningHour: 19,
+      completedDays: [],
+    });
+    assert.equal(la.beforePlanStart, true);
+    assert.equal(la.date, '2026-12-31');
+    assert.equal(la.hour, 16);
+    assert.equal(la.morningDue, false);
+    assert.equal(la.eveningDue, false);
+  });
+
+  it('evaluates local day, hour, and completion status independently for Kolkata and Los Angeles', () => {
+    // 2027-01-02T14:00:00Z:
+    //   Asia/Kolkata:        2027-01-02 19:30 (Day 2, evening due!)
+    //   America/Los_Angeles: 2027-01-02 06:00 (Day 2, morning due!)
+    const now = new Date('2027-01-02T14:00:00Z');
+    const kolkata = evaluateUserReminderSchedule({
+      timeZone: 'Asia/Kolkata',
+      now,
+      enabled: true,
+      morningHour: 5,
+      eveningHour: 19,
+      completedDays: [1],
+    });
+    assert.equal(kolkata.date, '2027-01-02');
+    assert.equal(kolkata.hour, 19);
+    assert.equal(kolkata.day, 2);
+    assert.equal(kolkata.morningDue, true);
+    assert.equal(kolkata.eveningDue, true);
+
+    const kolkataDone = evaluateUserReminderSchedule({
+      timeZone: 'Asia/Kolkata',
+      now,
+      enabled: true,
+      morningHour: 5,
+      eveningHour: 19,
+      completedDays: [1, 2],
+    });
+    assert.equal(kolkataDone.morningDue, false);
+    assert.equal(kolkataDone.eveningDue, false);
+
+    const la = evaluateUserReminderSchedule({
+      timeZone: 'America/Los_Angeles',
+      now,
+      enabled: true,
+      morningHour: 5,
+      eveningHour: 19,
+      completedDays: [1],
+    });
+    assert.equal(la.date, '2027-01-02');
+    assert.equal(la.hour, 6);
+    assert.equal(la.day, 2);
+    assert.equal(la.morningDue, true);
+    assert.equal(la.eveningDue, false);
+  });
+
+  it('builds evening streak reminder copy strictly in each user local time zone', () => {
+    // Both users completed Day 1 at 2027-01-02T01:00:00Z:
+    //   - Asia/Kolkata:        2027-01-02 06:30 IST (LATE for Day 1 -> streak 0!)
+    //   - America/Los_Angeles: 2027-01-01 17:00 PST (ON TIME for Day 1 -> streak 1!)
+    // Evaluated at 2027-01-02T14:00:00Z (Jan 2 in both zones):
+    const completions = [{ dayNumber: 1, completedAt: '2027-01-02T01:00:00Z' }];
+    const now = new Date('2027-01-02T14:00:00Z');
+
+    const kolkata = evaluateUserEveningStreakReminder({
+      timeZone: 'Asia/Kolkata',
+      now,
+      completions,
+    });
+    assert.equal(kolkata.currentStreak, 0);
+    assert.equal(kolkata.payload.body.includes("Don't lose your"), false);
+
+    const la = evaluateUserEveningStreakReminder({
+      timeZone: 'America/Los_Angeles',
+      now,
+      completions,
+    });
+    assert.equal(la.currentStreak, 1);
+    assert.equal(la.payload.body.startsWith("Don't lose your 1-day streak! "), true);
+  });
+
+  it('uses local day rollover when computing evening streak reminder near midnight', () => {
+    // 2027-01-03T14:00:00Z:
+    //   - Asia/Kolkata:        2027-01-03 19:30 IST (Day 3)
+    //   - America/Los_Angeles: 2027-01-03 06:00 PST (Day 3)
+    // Day 2 completed at 2027-01-02T19:00:00Z:
+    //   - Asia/Kolkata:        2027-01-03 00:30 IST (LATE for Day 2 -> streak 0!)
+    //   - America/Los_Angeles: 2027-01-02 11:00 PST (ON TIME for Day 2 -> streak 2!)
+    const completions = [
+      { dayNumber: 1, completedAt: '2027-01-01T15:00:00Z' },
+      { dayNumber: 2, completedAt: '2027-01-02T19:00:00Z' },
+    ];
+    const now = new Date('2027-01-03T14:00:00Z');
+
+    const kolkata = evaluateUserEveningStreakReminder({
+      timeZone: 'Asia/Kolkata',
+      now,
+      completions,
+    });
+    assert.equal(kolkata.currentStreak, 0);
+    assert.equal(kolkata.payload.body.includes("Don't lose your"), false);
+
+    const la = evaluateUserEveningStreakReminder({
+      timeZone: 'America/Los_Angeles',
+      now,
+      completions,
+    });
+    assert.equal(la.currentStreak, 2);
+    assert.equal(la.payload.body.startsWith("Don't lose your 2-day streak! "), true);
   });
 });

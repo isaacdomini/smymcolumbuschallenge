@@ -187,20 +187,28 @@ function mediaForDay(day: number): DayMedia {
 // --- Schedule -------------------------------------------------------------
 
 /**
- * Validate an optional IANA time zone (e.g. from ?tz=). Missing or invalid values
- * fall back to America/New_York so older callers keep the previous behavior.
+ * Validate an optional IANA time zone (e.g. from ?tz= or body.tz).
+ * Returns the trimmed zone name when valid, or null when missing/invalid.
  */
-export function resolveTimeZone(tz: unknown): string {
+export function parseValidTimeZone(tz: unknown): string | null {
   const value = Array.isArray(tz) ? tz[0] : tz;
-  if (typeof value !== 'string') return PLAN_TIME_ZONE;
+  if (typeof value !== 'string') return null;
   const trimmed = value.trim();
-  if (!trimmed || trimmed.length > 100) return PLAN_TIME_ZONE;
+  if (!trimmed || trimmed.length > 100) return null;
   try {
     new Intl.DateTimeFormat('en-US', { timeZone: trimmed });
     return trimmed;
   } catch {
-    return PLAN_TIME_ZONE;
+    return null;
   }
+}
+
+/**
+ * Validate an optional IANA time zone (e.g. from ?tz=). Missing or invalid values
+ * fall back to America/New_York so older callers keep the previous behavior.
+ */
+export function resolveTimeZone(tz: unknown): string {
+  return parseValidTimeZone(tz) ?? PLAN_TIME_ZONE;
 }
 
 /** Today's calendar date (YYYY-MM-DD) in the given time zone (default America/New_York). */

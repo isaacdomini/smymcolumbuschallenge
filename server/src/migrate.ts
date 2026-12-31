@@ -373,7 +373,10 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
   `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS local_reminders_until TIMESTAMPTZ`,
 
   // Exact UTC instant for new Bible in a Year completions (existing rows stay NULL and fall back to completed_at)
-  `ALTER TABLE bible_reading_completions ADD COLUMN IF NOT EXISTS completed_at_tz TIMESTAMPTZ`
+  `ALTER TABLE bible_reading_completions ADD COLUMN IF NOT EXISTS completed_at_tz TIMESTAMPTZ`,
+
+  // User's last reported IANA device time zone for local reading reminders and streaks
+  `ALTER TABLE user_reading_preferences ADD COLUMN IF NOT EXISTS time_zone TEXT`
 ];
 
 async function runMigrations() {

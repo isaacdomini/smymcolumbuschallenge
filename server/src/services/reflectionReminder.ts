@@ -1,8 +1,38 @@
 import pool from '../db/pool.js';
-import { getDailyReading, todayInPlanZone, PLAN_START, PLAN_TIME_ZONE } from './dailyReading.js';
+import { getDailyReading, todayInPlanZone, PLAN_TIME_ZONE, resolveTimeZone } from './dailyReading.js';
 import { sendPushToSubscriptionRows, PushDeliveryResult, PushSubscriptionRow } from './push.js';
 import { getUserCompletions } from './bibleReadingProgress.js';
-import { computeReadingStreaks } from './readingStreaks.js';
+import {
+    type PushPayload,
+    READING_REMINDER_TITLE,
+    GUEST_REMINDER_HOUR,
+    REMINDER_RETRY_UNTIL_HOUR,
+    readingPageUrl,
+    REFLECTION_FALLBACK,
+    buildReflectionReminderPayload,
+    buildEveningReminderPayload,
+    isBeforePlanStart,
+    hourInPlanZone,
+    isSlotDue,
+    evaluateUserReminderSchedule,
+    evaluateUserEveningStreakReminder,
+} from './readingReminderSchedule.js';
+
+export type { PushPayload };
+export {
+    READING_REMINDER_TITLE,
+    GUEST_REMINDER_HOUR,
+    REMINDER_RETRY_UNTIL_HOUR,
+    readingPageUrl,
+    REFLECTION_FALLBACK,
+    buildReflectionReminderPayload,
+    buildEveningReminderPayload,
+    isBeforePlanStart,
+    hourInPlanZone,
+    isSlotDue,
+    evaluateUserReminderSchedule,
+    evaluateUserEveningStreakReminder,
+};
 
 /**
  * Devices on a recent native build schedule their own local reading reminders.
@@ -15,64 +45,6 @@ export const NOT_HANDLED_LOCALLY_SQL = `NOT (handles_local_reminders = true AND 
     local_reminders_until > NOW()
     OR (local_reminders_until IS NULL AND updated_at > NOW() - INTERVAL '28 days')
 ))`;
-
-export interface PushPayload {
-    title: string;
-    body: string;
-    url?: string;
-}
-
-export const READING_REMINDER_TITLE = 'Bible in a Year';
-export const GUEST_REMINDER_HOUR = 5;
-
-export const readingPageUrl = (day: number) => `/bible-in-a-year/${day}`;
-
-export const REFLECTION_FALLBACK: PushPayload = {
-    title: READING_REMINDER_TITLE,
-    body: "Take a few minutes to read today's Bible in a Year reading and reflection.",
-    url: '/bible-in-a-year',
-};
-
-interface ReadingLike { day: number; readings?: { label?: { en?: string } }[] }
-
-function readingSummary(reading: ReadingLike): string {
-    const labels = (reading.readings ?? []).map(r => r?.label?.en).filter((l): l is string => !!l);
-    return labels.slice(0, 3).join(', ');
-}
-
-/** Morning / guest / manual reminder for the Bible in a Year reading of the day. Opens the full reading page. */
-export function buildReflectionReminderPayload(reading: ReadingLike | null): PushPayload {
-    if (reading && Array.isArray(reading.readings) && reading.readings.length > 0) {
-        const summary = readingSummary(reading);
-        return {
-            title: READING_REMINDER_TITLE,
-            body: summary
-                ? `Today's Bible in a Year reading (Day ${reading.day}): ${summary}. Tap to read it.`
-                : `Today's Bible in a Year reading (Day ${reading.day}) is ready. Tap to read and reflect.`,
-            url: readingPageUrl(reading.day),
-        };
-    }
-    return { ...REFLECTION_FALLBACK };
-}
-
-/** Evening catch-up reminder, only sent when today's reading isn't marked done. */
-export function buildEveningReminderPayload(reading: ReadingLike | null, currentStreak: number = 0): PushPayload {
-    const streakPrefix = currentStreak > 0 ? `Don't lose your ${currentStreak}-day streak! ` : '';
-    if (reading && Array.isArray(reading.readings) && reading.readings.length > 0) {
-        const summary = readingSummary(reading);
-        return {
-            title: READING_REMINDER_TITLE,
-            body: summary
-                ? `${streakPrefix}Still time for today's Bible in a Year reading (Day ${reading.day}): ${summary}.`
-                : `${streakPrefix}Still time for today's Bible in a Year reading (Day ${reading.day}).`,
-            url: readingPageUrl(reading.day),
-        };
-    }
-    return {
-        ...REFLECTION_FALLBACK,
-        body: `${streakPrefix}${REFLECTION_FALLBACK.body}`,
-    };
-}
 
 export async function getReflectionReminderPayload(now: Date = new Date()): Promise<PushPayload> {
     let reading: any = null;
@@ -94,7 +66,7 @@ export const runDailyReflectionReminderJob = async (now: Date = new Date()) => {
         console.error('[ReadingReminder] Failed to load Bible in a Year reading:', err);
     }
     if (isBeforePlanStart(reading, now)) {
-        console.log('[ReadingReminder] ' + todayInPlanZone(now) + ' is before the Bible in a Year start (' + PLAN_START + '); skipping manual reading reminder.');
+        console.log('[ReadingReminder] ' + todayInPlanZone(now) + ' is before the Bible in a Year start; skipping manual reading reminder.');
         return {
             skipped: true,
             reason: 'before_plan_start',
@@ -117,21 +89,6 @@ export const runDailyReflectionReminderJob = async (now: Date = new Date()) => {
         url: payload.url,
     };
 };
-
-/**
- * True while the Bible in a Year plan hasn't started yet (before Jan 1, 2027 in ET).
- * Before the start date getDailyReading returns Day 1 as a preview, which shouldn't trigger reminders.
- * Falls back to the calendar date if the reading itself couldn't be loaded.
- */
-export function isBeforePlanStart(reading: { is_preview?: boolean } | null | undefined, now: Date = new Date()): boolean {
-    if (reading && typeof reading.is_preview === 'boolean') return reading.is_preview;
-    return todayInPlanZone(now) < PLAN_START;
-}
-
-export function hourInPlanZone(now: Date = new Date()): number {
-    const h = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', hourCycle: 'h23' }).format(now);
-    return Number(h) % 24;
-}
 
 /** Record a dispatch; returns false if this slot was already sent for that date (and guest subscription). */
 async function claimDispatch(userId: string | null, readingDate: string, slot: 'morning' | 'evening' | 'guest', recipientKey: string | null = null): Promise<boolean> {
@@ -161,15 +118,6 @@ async function releaseDispatch(userId: string | null, readingDate: string, slot:
  */
 export function shouldRetryDelivery(r: PushDeliveryResult): boolean {
     return r.delivered === 0 && r.retryableFailures > 0;
-}
-
-/** Latest hour (ET) at which a failed reminder is retried. */
-export const REMINDER_RETRY_UNTIL_HOUR = 22;
-
-/** A slot is due at its hour, and again on later hourly runs the same day (until 10 PM ET) if it wasn't delivered. */
-export function isSlotDue(slotHour: number, currentHour: number): boolean {
-    if (currentHour === slotHour) return true;
-    return currentHour > slotHour && currentHour <= Math.max(slotHour, REMINDER_RETRY_UNTIL_HOUR);
 }
 
 /**
@@ -210,32 +158,35 @@ export interface HourlyReminderResult {
 }
 
 /**
- * Runs hourly (top of the hour, ET).
- * - Logged-in users with push subscriptions: morning reminder at their morning hour (default 5),
- *   evening catch-up at their evening hour (default 19) only if today's reading isn't marked done.
+ * Runs hourly (top of the hour).
+ * - Logged-in users with push subscriptions: evaluated in their own local device time zone
+ *   (falling back to ET only if they have never synced a zone). Morning reminder at their
+ *   morning hour (default 5), evening catch-up at their evening hour (default 19) only if
+ *   today's local reading isn't marked done.
  * - Guests: one reminder at 5 AM ET.
- * Dispatches are logged so restarts never double-send a slot on the same day.
+ * Dispatches are logged per user's local reading date so restarts never double-send a slot on the same day.
  */
 export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promise<HourlyReminderResult> => {
     const date = todayInPlanZone(now);
     const hour = hourInPlanZone(now);
     const result: HourlyReminderResult = { date, hour, day: null, morningSent: 0, eveningSent: 0, guestSent: false };
 
-    let reading: any = null;
-    try {
-        reading = getDailyReading(null, now);
-    } catch (err) {
-        console.error('[ReadingReminder] Failed to load Bible in a Year reading:', err);
-    }
-    if (isBeforePlanStart(reading, now)) {
-        console.log('[ReadingReminder] ' + date + ' is before the Bible in a Year start (' + PLAN_START + '); skipping reading reminders.');
-        return result;
-    }
-    const day: number | null = reading?.day ?? null;
-    result.day = day;
+    const readingByZone = new Map<string, any>();
+    const getReadingForZone = (tz: string) => {
+        if (!readingByZone.has(tz)) {
+            try {
+                readingByZone.set(tz, getDailyReading(null, now, tz));
+            } catch (err) {
+                console.error(`[ReadingReminder] Failed to load Bible in a Year reading for ${tz}:`, err);
+                readingByZone.set(tz, null);
+            }
+        }
+        return readingByZone.get(tz);
+    };
 
-    const morningPayload = buildReflectionReminderPayload(reading);
-    const defaultEveningPayload = buildEveningReminderPayload(reading);
+    const guestReading = getReadingForZone(PLAN_TIME_ZONE);
+    const guestBeforePlanStart = isBeforePlanStart(guestReading, now, PLAN_TIME_ZONE);
+    result.day = guestBeforePlanStart ? null : (guestReading?.day ?? null);
 
     // Logged-in users who have at least one push subscription
     const users = await pool.query(
@@ -243,21 +194,28 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
                 COALESCE(p.reading_reminders_enabled, true) AS enabled,
                 CASE WHEN p.user_id IS NULL THEN 5 ELSE p.morning_reminder_hour END AS morning_hour,
                 CASE WHEN p.user_id IS NULL THEN 19 ELSE p.evening_reminder_hour END AS evening_hour,
-                CASE WHEN $1::int IS NULL THEN false ELSE EXISTS (
-                    SELECT 1 FROM bible_reading_completions c WHERE c.user_id = ps.user_id AND c.day_number = $1::int
-                ) END AS completed_today
+                p.time_zone
          FROM push_subscriptions ps
          LEFT JOIN user_reading_preferences p ON p.user_id = ps.user_id
-         WHERE ps.user_id IS NOT NULL`,
-        [day]
+         WHERE ps.user_id IS NOT NULL`
     );
 
     for (const u of users.rows) {
         if (!u.enabled) continue;
         try {
-            const morningDue = u.morning_hour !== null && isSlotDue(Number(u.morning_hour), hour) && !u.completed_today;
-            const eveningDue = u.evening_hour !== null && isSlotDue(Number(u.evening_hour), hour) && !u.completed_today;
-            if (!morningDue && !eveningDue) continue;
+            const userTz = resolveTimeZone(u.time_zone);
+            const userReading = getReadingForZone(userTz);
+            const schedule = evaluateUserReminderSchedule({
+                timeZone: userTz,
+                now,
+                enabled: !!u.enabled,
+                morningHour: u.morning_hour === null ? null : Number(u.morning_hour),
+                eveningHour: u.evening_hour === null ? null : Number(u.evening_hour),
+                completedDays: [],
+                reading: userReading,
+            });
+            if (schedule.beforePlanStart || (!schedule.morningDue && !schedule.eveningDue)) continue;
+
             // Only this user's devices that don't schedule their own local reminders.
             const devices = await pool.query(
                 `SELECT * FROM push_subscriptions WHERE user_id = $1 AND ${NOT_HANDLED_LOCALLY_SQL} ORDER BY id`,
@@ -265,26 +223,46 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
             );
             const targets = devices.rows as PushSubscriptionRow[];
             if (targets.length === 0) continue;
-            if (morningDue) {
-                if (await claimDispatch(u.user_id, date, 'morning')) {
-                    if (await deliver(u.user_id, date, 'morning', () => sendPushToSubscriptionRows(targets, morningPayload))) {
+
+            let completions: Awaited<ReturnType<typeof getUserCompletions>> | null = null;
+            let completedToday = false;
+            if (schedule.day !== null) {
+                if (schedule.eveningDue) {
+                    completions = await getUserCompletions(u.user_id);
+                    completedToday = completions.some(c => c.dayNumber === schedule.day);
+                } else {
+                    const exists = await pool.query(
+                        `SELECT 1 FROM bible_reading_completions WHERE user_id = $1 AND day_number = $2 LIMIT 1`,
+                        [u.user_id, schedule.day]
+                    );
+                    completedToday = (exists.rowCount ?? 0) > 0;
+                }
+            }
+            if (completedToday) continue;
+
+            const userMorningPayload = buildReflectionReminderPayload(schedule.reading);
+            if (schedule.morningDue) {
+                if (await claimDispatch(u.user_id, schedule.date, 'morning')) {
+                    if (await deliver(u.user_id, schedule.date, 'morning', () => sendPushToSubscriptionRows(targets, userMorningPayload))) {
                         result.morningSent++;
                     }
                 }
             }
-            if (eveningDue) {
-                if (await claimDispatch(u.user_id, date, 'evening')) {
-                    let eveningPayload = defaultEveningPayload;
+            if (schedule.eveningDue) {
+                if (await claimDispatch(u.user_id, schedule.date, 'evening')) {
+                    let eveningPayload = buildEveningReminderPayload(schedule.reading);
                     try {
-                        const completions = await getUserCompletions(u.user_id);
-                        const streak = computeReadingStreaks(completions, { now, timeZone: PLAN_TIME_ZONE });
-                        if (streak.currentStreak > 0) {
-                            eveningPayload = buildEveningReminderPayload(reading, streak.currentStreak);
-                        }
+                        const userCompletions = completions ?? await getUserCompletions(u.user_id);
+                        eveningPayload = evaluateUserEveningStreakReminder({
+                            timeZone: schedule.timeZone,
+                            now,
+                            completions: userCompletions,
+                            reading: schedule.reading,
+                        }).payload;
                     } catch (streakErr) {
                         console.warn(`[ReadingReminder] Could not compute streak for user ${u.user_id}; using standard evening text.`, streakErr);
                     }
-                    if (await deliver(u.user_id, date, 'evening', () => sendPushToSubscriptionRows(targets, eveningPayload))) {
+                    if (await deliver(u.user_id, schedule.date, 'evening', () => sendPushToSubscriptionRows(targets, eveningPayload))) {
                         result.eveningSent++;
                     }
                 }
@@ -295,7 +273,8 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
     }
 
     // Guests at 5 AM ET, claimed per guest subscription so each one can be retried on its own.
-    if (isSlotDue(GUEST_REMINDER_HOUR, hour)) {
+    if (!guestBeforePlanStart && isSlotDue(GUEST_REMINDER_HOUR, hour)) {
+        const guestPayload = buildReflectionReminderPayload(guestReading);
         // Older deployments recorded one claim for all guests (recipient_key IS NULL).
         const legacy = await pool.query(
             `SELECT 1 FROM reading_reminder_dispatches
@@ -308,7 +287,7 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
                 const recipientKey = `sub:${guest.id}`;
                 try {
                     if (await claimDispatch(null, date, 'guest', recipientKey)) {
-                        if (await deliver(null, date, 'guest', () => sendPushToSubscriptionRows([guest], morningPayload), recipientKey)) {
+                        if (await deliver(null, date, 'guest', () => sendPushToSubscriptionRows([guest], guestPayload), recipientKey)) {
                             result.guestSent = true;
                         }
                     }

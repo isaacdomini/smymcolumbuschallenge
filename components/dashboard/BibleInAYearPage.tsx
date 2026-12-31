@@ -314,7 +314,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       };
       if (!(await sessionStillOwnsSave())) return;
       try {
-        const res = await apiFetch(`${API_BASE_URL}/bible-reading/preferences`, {
+        const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/preferences`), {
           method: 'PUT',
           headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${queuedToken}` },
           body: JSON.stringify(next),
