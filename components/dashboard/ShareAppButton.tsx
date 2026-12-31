@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 
-export const APP_SHARE_URL = 'https://smymgame.tesarsoft.com';
-const SHARE_TITLE = 'Selah — Daily Christian Challenges';
+export const APP_SHARE_URL = 'https://tesarsoft.com/selah';
+const SHARE_TITLE = 'Selah — Daily Bible Challenges';
 const SHARE_TEXT = 'Read the Bible in a Year with me on Selah!';
 
 /** Shares the Selah app link with the native share sheet, or copies it when sharing isn't available. */

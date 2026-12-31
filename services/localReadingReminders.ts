@@ -15,7 +15,7 @@ const TOTAL_DAYS = 365;
 // Today plus the next 28 days. The server stops suppressing its own push reminders 28 days
 // after the last sync, which can be late on day 28, so the schedule runs through day 28.
 const WINDOW_DAYS = 29;
-const GUEST_REMINDER_HOUR = 7;
+const GUEST_REMINDER_HOUR = 5;
 const TITLES_KEY = 'biy-schedule-titles';
 const FLAG_KEY = 'handles-local-reminders';
 // ISO time when the last successfully scheduled local reminders run out.
@@ -142,7 +142,7 @@ async function loadInputs(): Promise<ScheduleInputs> {
   return {
     loggedIn: true,
     enabled: prefs.readingRemindersEnabled !== false,
-    morningHour: prefs.morningReminderHour === undefined ? 7 : prefs.morningReminderHour,
+    morningHour: prefs.morningReminderHour === undefined ? 5 : prefs.morningReminderHour,
     eveningHour: prefs.eveningReminderHour === undefined ? 19 : prefs.eveningReminderHour,
     completedDays: new Set<number>(Array.isArray(json.completedDays) ? json.completedDays : []),
     currentStreak: Number.isInteger(rawStreak) && rawStreak > 0 ? rawStreak : 0,

@@ -13,7 +13,7 @@ import {
 interface AuthContextType {
   user: User | null;
   login: (email: string, pass: string) => Promise<void>;
-  signup: (name: string, email: string, pass: string, emailNotifications: boolean) => Promise<{ message: string }>;
+  signup: (name: string, email: string, pass: string) => Promise<{ message: string }>;
   logout: () => void;
   forgotPassword: (email: string) => Promise<{ message: string }>;
   resetPassword: (token: string, pass: string) => Promise<{ message: string }>;
@@ -191,8 +191,8 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
     await persistUser(rawUser);
   };
 
-  const signup = async (name: string, email: string, pass: string, emailNotifications: boolean): Promise<{ message: string }> => {
-    const response = await api.signup(name, email, pass, emailNotifications);
+  const signup = async (name: string, email: string, pass: string): Promise<{ message: string }> => {
+    const response = await api.signup(name, email, pass);
     return response;
   };
 

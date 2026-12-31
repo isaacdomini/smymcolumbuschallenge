@@ -1,6 +1,5 @@
 import cron from 'node-cron';
 import pool from './db/pool.js';
-import { sendDailyReminder } from './services/email.js';
 import { sendPushNotification, sendBatchPushNotification } from './services/push.js';
 import { runDailyGameMaintenance } from './services/maintenance.js';
 import { getGameName } from './utils/game.js';
@@ -45,7 +44,7 @@ export const runDailyReminderJob = async () => {
         // Find users who have completed FEWER games than the total available today.
         // game_id is VARCHAR(255) — cast as text[] not uuid[]
         const usersToRemind = await pool.query(`
-            SELECT u.id, u.name, u.email, u.email_notifications 
+            SELECT u.id, u.name
             FROM users u
             WHERE u.is_verified = true
             AND (
@@ -64,17 +63,11 @@ export const runDailyReminderJob = async () => {
         // Process users sequentially to avoid saturating the DB connection pool
         for (const user of usersToRemind.rows) {
             try {
-                const promises = [];
-
-                if (user.email_notifications) {
-                    promises.push(sendDailyReminder(user.email, user.name, gameLabel));
-                }
-                promises.push(sendPushNotification(user.id, {
+                // Reminders go out as push notifications only; reminder emails are disabled.
+                await sendPushNotification(user.id, {
                     title: 'Daily Challenge Reminder',
                     body: `Hi ${user.name}, time for today's ${gameLabel}!`
-                }));
-
-                await Promise.all(promises);
+                });
             } catch (err) {
                 console.error(`Failed to send reminder to user ${user.id}:`, err);
             }
@@ -277,8 +270,8 @@ export const initScheduler = () => {
     });
 
     // Bible in a Year reading reminders: checked at the top of every hour (ET).
-    // Logged-in users get their chosen morning (default 7 AM) and evening catch-up (default 7 PM) times;
-    // guests get one reminder at 7 AM.
+    // Logged-in users get their chosen morning (default 5 AM) and evening catch-up (default 7 PM) times;
+    // guests get one reminder at 5 AM.
     cron.schedule('0 * * * *', async () => {
         try {
             await runHourlyReadingReminderJob();
