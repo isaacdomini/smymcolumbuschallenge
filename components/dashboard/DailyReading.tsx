@@ -69,7 +69,7 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
     (async () => {
       try {
         const token = await storage.get('token');
-        const res = await apiFetch(`${API_BASE_URL}/bible-reading/progress`, {
+        const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/progress`), {
           headers: token ? { Authorization: `Bearer ${token}` } : {},
         });
         if (!res.ok) return;
