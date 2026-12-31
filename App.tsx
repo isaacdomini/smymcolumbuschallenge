@@ -4,7 +4,7 @@ import { BannerMessage } from '@/components/BannerMessage';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { useLogger } from './hooks/useLogger';
 import Header from './components/Header';
-import AttributionFooter from './components/AttributionFooter';
+import BottomNav from './components/BottomNav';
 import Countdown from './components/dashboard/Countdown';
 import Leaderboard from './components/dashboard/Leaderboard';
 import SupportForm from './components/SupportForm';
@@ -26,6 +26,7 @@ const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard'));
 const PrivacyPolicy = lazy(() => import('./components/PrivacyPolicy'));
 const DeleteAccount = lazy(() => import('./components/auth/DeleteAccount'));
 const Profile = lazy(() => import('./components/Profile'));
+const MorePage = lazy(() => import('./components/MorePage'));
 const LongTextPage = lazy(() => import('./components/LongTextPage'));
 const GroupBrowser = lazy(() => import('./components/GroupBrowser'));
 import ChallengeIntro from './components/dashboard/ChallengeIntro';
@@ -36,8 +37,6 @@ import { getGameName } from './utils/game';
 import ScoringCriteria from './components/dashboard/ScoringCriteria';
 import AddToHomeScreen from './components/ui/AddToHomeScreen';
 import DailyMessage from './components/dashboard/DailyMessage';
-const DailyReading = lazy(() => import('./components/dashboard/DailyReading'));
-const BibleReadingAnnouncement = lazy(() => import('./components/dashboard/BibleReadingAnnouncement'));
 const BibleInAYearPage = lazy(() => import('./components/dashboard/BibleInAYearPage'));
 import MaintenanceScreen from './components/MaintenanceScreen';
 import { Capacitor } from '@capacitor/core';
@@ -177,10 +176,10 @@ const JoinByInvite: React.FC<{ code: string; user: User | null; navigate: (path:
           <h2 className="text-xl font-bold text-white mb-2">Welcome!</h2>
           <p className="text-green-400 mb-6">{message}</p>
           <button
-            onClick={() => navigate('/')}
+            onClick={() => navigate('/challenges')}
             className="bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-3 px-8 rounded-lg transition-colors"
           >
-            Go to Dashboard
+            Go to Challenges
           </button>
         </div>
       )}
@@ -262,7 +261,10 @@ const MainContent: React.FC = () => {
   const [allChallengeGames, setAllChallengeGames] = useState<Game[]>([]);
   const [allUserSubmissions, setAllUserSubmissions] = useState<GameSubmission[]>([]);
 
-  const [locationPath, setLocationPath] = useState(window.location.pathname);
+  const [locationPath, setLocationPath] = useState(
+    () => window.location.pathname + window.location.search + window.location.hash
+  );
+  const currentPathname = locationPath.split(/[?#]/)[0] || '/';
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [globalMessage, setGlobalMessage] = useState<string | null>(null);
@@ -500,7 +502,7 @@ const MainContent: React.FC = () => {
   }, []);
 
   const fetchInitialData = useCallback(async () => {
-    if (locationPath.startsWith('/reset-password') || locationPath.startsWith('/admin') || locationPath.startsWith('/privacy') || locationPath.startsWith('/request-deletion') || locationPath.startsWith('/profile') || locationPath === '/message-viewer' || locationPath.startsWith('/groups') || locationPath.startsWith('/join/')) {
+    if (currentPathname.startsWith('/reset-password') || currentPathname.startsWith('/admin') || currentPathname.startsWith('/privacy') || currentPathname.startsWith('/request-deletion') || currentPathname.startsWith('/profile') || currentPathname.startsWith('/more') || currentPathname.startsWith('/message-viewer') || currentPathname.startsWith('/groups') || currentPathname.startsWith('/join/')) {
       setIsLoading(false);
       return;
     }
@@ -588,14 +590,14 @@ const MainContent: React.FC = () => {
     } catch (err: any) {
       if (err.message && (err.message.includes('Service Unavailable') || err.message.includes('503'))) {
         setIsMaintenance(true);
-      } else if (window.location.pathname === '/') {
+      } else if (window.location.pathname === '/challenges') {
         setError('Failed to load challenge data.');
       }
       console.error(err);
     } finally {
       setIsLoading(false);
     }
-  }, [user, locationPath, currentGroup]);
+  }, [user, currentPathname, currentGroup]);
 
   useEffect(() => {
     fetchInitialData();
@@ -604,7 +606,7 @@ const MainContent: React.FC = () => {
 
   useEffect(() => {
     const handleLocationChange = () => {
-      setLocationPath(window.location.pathname);
+      setLocationPath(window.location.pathname + window.location.search + window.location.hash);
     };
     window.addEventListener('popstate', handleLocationChange);
     return () => {
@@ -622,68 +624,73 @@ const MainContent: React.FC = () => {
   const isTestUser = user?.email?.toLowerCase().startsWith('test') || false;
 
   const renderContent = () => {
+    const pathname = currentPathname;
     if (isMaintenance) {
       return <MaintenanceScreen />;
     }
-    if (locationPath === '/bible-in-a-year' || locationPath.startsWith('/bible-in-a-year/') || locationPath.startsWith('/bible-in-a-year?')) {
+    if (pathname === '/' || pathname === '/bible-in-a-year' || pathname.startsWith('/bible-in-a-year/')) {
       return <BibleInAYearPage navigate={navigate} locationPath={locationPath} />;
     }
-    if (locationPath.startsWith('/reset-password')) {
+    if (pathname.startsWith('/reset-password')) {
       return <ResetPassword />;
     }
-    if (locationPath.startsWith('/privacy')) {
+    if (pathname.startsWith('/privacy')) {
       return <PrivacyPolicy onBack={() => navigate('/')} onNavigateToDeleteAccount={() => navigate('/request-deletion')} />;
     }
-    if (locationPath.startsWith('/request-deletion')) {
+    if (pathname.startsWith('/request-deletion')) {
       return <DeleteAccount onBack={() => navigate('/')} />;
     }
-    if (locationPath.startsWith('/profile')) {
+    if (pathname.startsWith('/profile')) {
       return <Profile onBack={() => navigate('/')} locationPath={locationPath} />;
     }
-    if (locationPath.startsWith('/message-viewer')) {
+    if (pathname === '/more' || pathname.startsWith('/more/')) {
+      return <MorePage navigate={navigate} />;
+    }
+    if (pathname.startsWith('/message-viewer')) {
       return <LongTextPage navigate={navigate} />;
     }
-    if (locationPath.startsWith('/admin')) {
+    if (pathname.startsWith('/admin')) {
       if (!user || !user.isAdmin) {
         navigate('/');
         return null;
       }
       return <AdminDashboard />;
     }
-    if (locationPath === '/groups') {
+    if (pathname === '/groups') {
       return <GroupBrowser onBack={() => navigate('/')} navigate={navigate} />;
     }
-    if (locationPath.startsWith('/join/')) {
-      const inviteCode = locationPath.split('/')[2];
+    if (pathname.startsWith('/join/')) {
+      const inviteCode = pathname.split('/')[2];
       return <JoinByInvite code={inviteCode} user={user} navigate={navigate} />;
     }
-    if (locationPath === '/support') {
+    if (pathname === '/support') {
       return <SupportForm />;
     }
-    if (locationPath.startsWith('/support/ticket/')) {
-      const ticketId = locationPath.split('/')[3];
+    if (pathname.startsWith('/support/ticket/')) {
+      const ticketId = pathname.split('/')[3];
       if (!ticketId) { navigate('/support'); return null; }
       return <TicketStatus ticketId={ticketId} />;
     }
+    const isChallengesRoute =
+      pathname === '/challenges' ||
+      pathname === '/challenges/' ||
+      pathname.startsWith('/game/') ||
+      pathname === '/history' ||
+      pathname.startsWith('/history/');
+    if (!isChallengesRoute) {
+      return <BibleInAYearPage navigate={navigate} locationPath={locationPath} />;
+    }
     if (isLoading) return <div className="text-center p-10">Loading Challenge...</div>;
     if (error) return (
-      <div>
-        <BibleReadingAnnouncement />
-        <DailyReading navigate={navigate} />
-        <div className="text-center p-10 text-red-400">{error}</div>
-      </div>
+      <div className="text-center p-10 text-red-400">{error}</div>
     );
     if (!challenge) return (
-      <div>
-        <BibleReadingAnnouncement />
-        <DailyReading navigate={navigate} />
-        <div className="text-center p-10">No active challenge found.</div>
-      </div>
+      <div className="text-center p-10">No active challenge found.</div>
     );
-    if (locationPath.startsWith('/game/')) {
-      if (!user) { navigate('/'); return null; }
-      const gameId = locationPath.split('/')[2];
-      if (!gameId) { navigate('/'); return null; }
+    if (pathname.startsWith('/game/')) {
+      if (!user) { navigate('/challenges'); return null; }
+      const gameId = pathname.split('/')[2];
+      if (!gameId) { navigate('/challenges'); return null; }
 
       const isSample = gameId.startsWith('sample-');
       let gameToPlay: Game | null = null;
@@ -725,10 +732,10 @@ const MainContent: React.FC = () => {
                 {gameToPlay.message || "You have already completed this game. Come back tomorrow!"}
               </p>
               <button
-                onClick={() => navigate('/')}
+                onClick={() => navigate('/challenges')}
                 className="bg-yellow-500 hover:bg-yellow-600 text-gray-900 font-bold py-3 px-8 rounded-lg transition-transform transform hover:scale-105"
               >
-                Back to Dashboard
+                Back to Challenges
               </button>
             </div>
           </div>
@@ -737,7 +744,7 @@ const MainContent: React.FC = () => {
 
       const onComplete = () => {
         fetchInitialData();
-        navigate('/');
+        navigate('/challenges');
       }
       switch (gameToPlay.type) {
         case GameType.WORDLE:
@@ -762,13 +769,13 @@ const MainContent: React.FC = () => {
         default: return <p>Unknown game type.</p>;
       }
     }
-    if (locationPath === '/history') {
-      if (!user) { navigate('/'); return null; }
-      return <MyChallenges onSelectChallenge={(id) => navigate(`/history/${id}`)} onBack={() => navigate('/')} />;
+    if (pathname === '/history') {
+      if (!user) { navigate('/challenges'); return null; }
+      return <MyChallenges onSelectChallenge={(id) => navigate(`/history/${id}`)} onBack={() => navigate('/challenges')} />;
     }
-    if (locationPath.startsWith('/history/')) {
-      if (!user) { navigate('/'); return null; }
-      const historyChallengeId = locationPath.split('/')[2];
+    if (pathname.startsWith('/history/')) {
+      if (!user) { navigate('/challenges'); return null; }
+      const historyChallengeId = pathname.split('/')[2];
       if (!historyChallengeId) { navigate('/history'); return null; }
       return <ChallengeHistory challengeId={historyChallengeId} userId={user.id} onPlayGame={(game) => {
         if (user.email.startsWith('test')) {
@@ -786,8 +793,6 @@ const MainContent: React.FC = () => {
     }
     return (
       <div>
-        <BibleReadingAnnouncement />
-        <DailyReading navigate={navigate} />
         {!user && challengeStarted && <ChallengeIntro />}
         {!challengeStarted && challenge ? (
           <>
@@ -934,14 +939,16 @@ const MainContent: React.FC = () => {
     );
   }
 
+  const isGameRoute = currentPathname.startsWith('/game/');
+
   return (
     <IonApp>
-      {locationPath.startsWith('/game/') ? (
+      {isGameRoute ? (
         <header className="selah-header bg-gray-800 shadow-md relative z-20 pt-safe-top">
           <div className="container mx-auto px-4 py-3 flex items-center">
-            <button onClick={() => navigate('/')} className="flex items-center gap-1.5 text-gray-300 hover:text-yellow-400 transition-colors">
-              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path><polyline points="9 22 9 12 15 12 15 22"></polyline></svg>
-              <span className="font-medium text-sm">Home</span>
+            <button onClick={() => navigate('/challenges')} className="flex items-center gap-1.5 text-gray-300 hover:text-yellow-400 transition-colors">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
+              <span className="font-medium text-sm">Challenges</span>
             </button>
             <div id="game-header-target" className="flex-1 flex justify-end items-center"></div>
           </div>
@@ -952,7 +959,7 @@ const MainContent: React.FC = () => {
 
       <IonContent className="text-gray-100 font-sans">
 
-        {!locationPath.startsWith('/game/') && (
+        {!isGameRoute && (
           <IonRefresher slot="fixed" onIonRefresh={handleRefresh}>
             <IonRefresherContent></IonRefresherContent>
           </IonRefresher>
@@ -960,7 +967,11 @@ const MainContent: React.FC = () => {
 
         <main
           className="container mx-auto px-4 pt-5 pb-6 md:px-6 md:pt-7"
-          style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
+          style={{
+            paddingBottom: isGameRoute
+              ? 'calc(1.5rem + env(safe-area-inset-bottom, 0px))'
+              : 'calc(var(--selah-bottom-nav-height, 4rem) + 1.5rem + env(safe-area-inset-bottom, 0px))',
+          }}
         >
           {globalMessage && (
             <div className="mb-4 p-4 text-center bg-green-700 text-white rounded-lg shadow-lg animate-fade-in">
@@ -973,12 +984,13 @@ const MainContent: React.FC = () => {
               {renderContent()}
             </Suspense>
           </ChunkErrorBoundary>
-          <AttributionFooter />
         </main>
 
-        <AddToHomeScreen />
+        <AddToHomeScreen offsetForBottomNav={!isGameRoute} />
         {showChristmasFlair && <Suspense fallback={null}><ChristmasFlair /></Suspense>}
       </IonContent>
+
+      {!isGameRoute && <BottomNav locationPath={locationPath} navigate={navigate} />}
     </IonApp >
   );
 };

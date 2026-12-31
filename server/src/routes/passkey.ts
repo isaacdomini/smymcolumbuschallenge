@@ -29,7 +29,15 @@ const RP_ID = IS_DEV ? 'localhost' : 'smymgame.tesarsoft.com';
 const RP_NAME = 'Selah';
 const EXPECTED_ORIGINS = IS_DEV
   ? ['http://localhost:5173', 'http://localhost:3000']
-  : ['https://smymgame.tesarsoft.com'];
+  : [
+      'https://smymgame.tesarsoft.com',
+      // Android app signing certificate hashes from public/.well-known/assetlinks.json
+      // com.tesarsoft.smym.christiangames
+      'android:apk-key-hash:9iXB37v5tgXzXD94ujbmShzRGyqscCXLDTGrH-Qrt00',
+      // com.tesarsoft.smym.biblegames
+      'android:apk-key-hash:wg1C1-qxtR7WvmnA5N2wfwcaJBtx4lUc_EBKIuJcCRI',
+      'android:apk-key-hash:WyAvKm2syquEAvwDe88sw_dCqUPbTMQvjQ_RUjKxqO4',
+    ];
 
 // Challenge TTL in milliseconds (5 minutes)
 const CHALLENGE_TTL_MS = 5 * 60 * 1000;

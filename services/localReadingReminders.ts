@@ -3,6 +3,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { apiFetch } from './api';
 import { storage } from '../utils/storage';
 import { getDeviceId, getPushAuthHeaders, enqueueDeviceWrite, getPushSessionEpoch } from '../hooks/pushDevice';
+import { withDeviceTimeZone } from '../components/dashboard/bibleReadingShared';
 
 // Native apps that ship @capacitor/local-notifications schedule Bible in a Year reading
 // reminders on the device, in the device's local time. Web browsers and older app builds
@@ -104,6 +105,8 @@ interface ScheduleInputs {
   morningHour: number | null;
   eveningHour: number | null;
   completedDays: Set<number>;
+  currentStreak: number;
+  streakActiveToday: boolean;
 }
 
 async function authToken(): Promise<string | null> {
@@ -125,13 +128,13 @@ async function isSameSession(session: Session): Promise<boolean> {
 async function loadInputs(): Promise<ScheduleInputs> {
   const token = await authToken();
   if (!token) {
-    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set() };
+    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set(), currentStreak: 0, streakActiveToday: false };
   }
-  const res = await apiFetch(`${API_BASE_URL}/bible-reading/progress`, {
+  const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/progress`), {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (res.status === 401 || res.status === 403) {
-    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set() };
+    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set(), currentStreak: 0, streakActiveToday: false };
   }
   if (!res.ok) throw new Error(`progress HTTP ${res.status}`);
   const json = await res.json();
@@ -142,6 +145,8 @@ async function loadInputs(): Promise<ScheduleInputs> {
     morningHour: prefs.morningReminderHour === undefined ? 5 : prefs.morningReminderHour,
     eveningHour: prefs.eveningReminderHour === undefined ? 19 : prefs.eveningReminderHour,
     completedDays: new Set<number>(Array.isArray(json.completedDays) ? json.completedDays : []),
+    currentStreak: typeof json.currentStreak === 'number' ? json.currentStreak : 0,
+    streakActiveToday: json.streakActiveToday === true,
   };
 }
 
@@ -169,6 +174,7 @@ function buildNotifications(inputs: ScheduleInputs, titles: Titles, now: Date) {
     ? [{ slot: 'morning', hour: inputs.morningHour }, { slot: 'evening', hour: inputs.eveningHour }]
     : [{ slot: 'morning', hour: GUEST_REMINDER_HOUR }];
 
+  const currentCycle = Math.max(Number(PLAN_START.slice(0, 4)), Number(localDateStr(now).slice(0, 4)));
   for (let offset = 0; offset < WINDOW_DAYS; offset++) {
     const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
     const dateStr = localDateStr(date);
@@ -176,17 +182,28 @@ function buildNotifications(inputs: ScheduleInputs, titles: Titles, now: Date) {
     // Jan 1, 2027 and later dates inside the window are still scheduled.
     if (dateStr < PLAN_START) continue;
     const day = planDayForLocalDate(dateStr);
-    if (inputs.loggedIn && inputs.completedDays.has(day)) continue;
+    const targetCycle = Math.max(Number(PLAN_START.slice(0, 4)), Number(dateStr.slice(0, 4)));
+    if (inputs.loggedIn && targetCycle === currentCycle && inputs.completedDays.has(day)) continue;
     const summary = titles[String(day)]?.[lang] || '';
 
     for (const { slot, hour } of slots) {
       if (hour === null || !Number.isInteger(hour) || hour < 0 || hour > 23) continue;
       const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, 0, 0, 0);
       if (at.getTime() <= now.getTime()) continue;
+      // Local notifications are static at schedule time. For today (offset 0) we know the
+      // live streak; for tomorrow (offset 1) it only remains guaranteed if today is already done.
+      // Further-out days cannot know ahead of time whether intervening days will be completed.
+      const streakApplies =
+        slot === 'evening' &&
+        inputs.currentStreak > 0 &&
+        (offset === 0 || (offset === 1 && inputs.streakActiveToday));
+      const streakPrefix = streakApplies
+        ? `Don't lose your ${inputs.currentStreak}-day streak! `
+        : '';
       const body = slot === 'evening'
         ? (summary
-          ? `Still time for today's Bible in a Year reading (Day ${day}): ${summary}.`
-          : `Still time for today's Bible in a Year reading (Day ${day}).`)
+          ? `${streakPrefix}Still time for today's Bible in a Year reading (Day ${day}): ${summary}.`
+          : `${streakPrefix}Still time for today's Bible in a Year reading (Day ${day}).`)
         : (summary
           ? `Today's Bible in a Year reading (Day ${day}): ${summary}. Tap to read it.`
           : `Today's Bible in a Year reading (Day ${day}) is ready. Tap to read and reflect.`);

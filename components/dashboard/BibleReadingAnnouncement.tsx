@@ -1,6 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import ShareAppButton from './ShareAppButton';
-import { readStoredLang } from './bibleReadingShared';
+import { Lang, readStoredLang } from './bibleReadingShared';
+
+interface BibleReadingAnnouncementProps {
+  lang?: Lang;
+}
 
 function dateInEastern() {
   return new Intl.DateTimeFormat('en-CA', {
@@ -8,9 +12,10 @@ function dateInEastern() {
   }).format(new Date());
 }
 
-const BibleReadingAnnouncement: React.FC = () => {
+const BibleReadingAnnouncement: React.FC<BibleReadingAnnouncementProps> = ({ lang: langProp }) => {
   const [today, setToday] = useState(dateInEastern);
-  const [lang] = useState(readStoredLang);
+  const [storedLang] = useState(readStoredLang);
+  const lang = langProp ?? storedLang;
 
   useEffect(() => {
     const update = () => setToday(dateInEastern());
@@ -31,7 +36,7 @@ const BibleReadingAnnouncement: React.FC = () => {
     <section
       lang={lang}
       aria-label="Bible in a Year announcement"
-      className="mb-4 p-4 sm:p-5 bg-gray-800 border border-yellow-500/40 rounded-lg shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left"
+      className="p-4 sm:p-5 bg-gray-800 border border-yellow-500/40 rounded-lg shadow-lg flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-left"
     >
       <div>
         <h2 className="text-lg font-bold text-yellow-400">

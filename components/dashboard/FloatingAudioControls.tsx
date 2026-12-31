@@ -34,7 +34,7 @@ const FloatingAudioControls: React.FC<FloatingAudioControlsProps> = ({
   day, languageLabel, isPlaying, currentTime, duration, dismissed,
   onTogglePlay, onSeekBy, onSeekTo, onDismiss, onRecall,
 }) => {
-  const bottom = 'calc(1rem + env(safe-area-inset-bottom, 0px))';
+  const bottom = 'calc(var(--selah-bottom-nav-height, 4rem) + 0.75rem + env(safe-area-inset-bottom, 0px))';
 
   if (dismissed) {
     return (

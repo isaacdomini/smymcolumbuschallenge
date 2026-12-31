@@ -8,8 +8,8 @@ import { getVapidPublicKey, saveSubscription, detachSubscription } from '../serv
 import { manualLog, getClientIp } from '../middleware/logger.js';
 import { getFeatureFlag } from '../utils/featureFlags.js';
 import { authenticateToken, authenticateOptional } from '../middleware/auth.js';
-import { getCompletedDays, setDayCompleted, getReadingPreferences, updateReadingPreferences, TOTAL_READING_DAYS } from '../services/bibleReadingProgress.js';
-import { getDailyReading, resolveTimeZone } from '../services/dailyReading.js';
+import { getUserReadingProgress, setDayCompleted, getReadingPreferences, updateReadingPreferences, saveUserTimeZone, TOTAL_READING_DAYS } from '../services/bibleReadingProgress.js';
+import { getDailyReading, parseValidTimeZone, PLAN_TIME_ZONE } from '../services/dailyReading.js';
 
 const router = Router();
 if (!process.env.JWT_SECRET) {
@@ -254,17 +254,24 @@ router.post('/log-visit', async (req: Request, res: Response) => {
 router.get('/bible-reading/progress', authenticateToken, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const [completedDays, preferences] = await Promise.all([
-      getCompletedDays(userId),
+    const validTz = parseValidTimeZone(req.query.tz);
+    const tz = validTz ?? PLAN_TIME_ZONE;
+    const now = new Date();
+    if (validTz) await saveUserTimeZone(userId, validTz);
+    const [{ completedDays, streaks }, preferences] = await Promise.all([
+      getUserReadingProgress(userId, tz, now),
       getReadingPreferences(userId),
     ]);
-    const today = getDailyReading(null, new Date(), resolveTimeZone(req.query.tz));
+    const today = getDailyReading(null, now, tz);
     res.set('Cache-Control', 'private, no-cache');
     res.json({
       completedDays,
       totalDays: TOTAL_READING_DAYS,
       currentDay: today?.today_day ?? today?.day ?? 1,
       preferences,
+      currentStreak: streaks.currentStreak,
+      longestStreak: streaks.longestStreak,
+      streakActiveToday: streaks.streakActiveToday,
     });
   } catch (error) {
     console.error('Get bible reading progress error:', error);
@@ -283,8 +290,20 @@ router.post('/bible-reading/complete', authenticateToken, async (req: Request, r
     if (typeof completed !== 'boolean') {
       return res.status(400).json({ error: 'completed must be true or false' });
     }
-    const completedDays = await setDayCompleted(userId, dayNumber, completed);
-    res.json({ completedDays, dayNumber, completed });
+    const now = new Date();
+    const validTz = parseValidTimeZone(req.query.tz) ?? parseValidTimeZone(req.body?.tz);
+    const tz = validTz ?? PLAN_TIME_ZONE;
+    if (validTz) await saveUserTimeZone(userId, validTz);
+    await setDayCompleted(userId, dayNumber, completed, tz, now);
+    const { completedDays, streaks } = await getUserReadingProgress(userId, tz, now);
+    res.json({
+      completedDays,
+      dayNumber,
+      completed,
+      currentStreak: streaks.currentStreak,
+      longestStreak: streaks.longestStreak,
+      streakActiveToday: streaks.streakActiveToday,
+    });
   } catch (error) {
     console.error('Set bible reading completion error:', error);
     res.status(500).json({ error: 'Internal server error' });
@@ -311,10 +330,12 @@ router.put('/bible-reading/preferences', authenticateToken, async (req: Request,
     if (morning === 'invalid' || evening === 'invalid') {
       return res.status(400).json({ error: 'Reminder hours must be whole numbers between 0 and 23, or null to turn that reminder off' });
     }
+    const validTz = parseValidTimeZone(req.query.tz) ?? parseValidTimeZone(req.body?.tz);
     const preferences = await updateReadingPreferences(userId, {
       readingRemindersEnabled: enabled,
       morningReminderHour: morning,
       eveningReminderHour: evening,
+      ...(validTz ? { timeZone: validTz } : {}),
     });
     res.json({ preferences });
   } catch (error) {
