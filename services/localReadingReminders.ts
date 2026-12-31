@@ -106,6 +106,7 @@ interface ScheduleInputs {
   eveningHour: number | null;
   completedDays: Set<number>;
   currentStreak: number;
+  streakActiveToday: boolean;
 }
 
 async function authToken(): Promise<string | null> {
@@ -127,13 +128,13 @@ async function isSameSession(session: Session): Promise<boolean> {
 async function loadInputs(): Promise<ScheduleInputs> {
   const token = await authToken();
   if (!token) {
-    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set(), currentStreak: 0 };
+    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set(), currentStreak: 0, streakActiveToday: false };
   }
   const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/progress`), {
     headers: { Authorization: `Bearer ${token}` },
   });
   if (res.status === 401 || res.status === 403) {
-    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set(), currentStreak: 0 };
+    return { loggedIn: false, enabled: true, morningHour: GUEST_REMINDER_HOUR, eveningHour: null, completedDays: new Set(), currentStreak: 0, streakActiveToday: false };
   }
   if (!res.ok) throw new Error(`progress HTTP ${res.status}`);
   const json = await res.json();
@@ -145,6 +146,7 @@ async function loadInputs(): Promise<ScheduleInputs> {
     eveningHour: prefs.eveningReminderHour === undefined ? 19 : prefs.eveningReminderHour,
     completedDays: new Set<number>(Array.isArray(json.completedDays) ? json.completedDays : []),
     currentStreak: typeof json.currentStreak === 'number' ? json.currentStreak : 0,
+    streakActiveToday: json.streakActiveToday === true,
   };
 }
 
@@ -186,7 +188,14 @@ function buildNotifications(inputs: ScheduleInputs, titles: Titles, now: Date) {
       if (hour === null || !Number.isInteger(hour) || hour < 0 || hour > 23) continue;
       const at = new Date(date.getFullYear(), date.getMonth(), date.getDate(), hour, 0, 0, 0);
       if (at.getTime() <= now.getTime()) continue;
-      const streakPrefix = slot === 'evening' && offset === 0 && inputs.currentStreak > 0
+      // Local notifications are static at schedule time. For today (offset 0) we know the
+      // live streak; for tomorrow (offset 1) it only remains guaranteed if today is already done.
+      // Further-out days cannot know ahead of time whether intervening days will be completed.
+      const streakApplies =
+        slot === 'evening' &&
+        inputs.currentStreak > 0 &&
+        (offset === 0 || (offset === 1 && inputs.streakActiveToday));
+      const streakPrefix = streakApplies
         ? `Don't lose your ${inputs.currentStreak}-day streak! `
         : '';
       const body = slot === 'evening'
