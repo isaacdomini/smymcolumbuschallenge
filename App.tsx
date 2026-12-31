@@ -31,7 +31,7 @@ const GroupBrowser = lazy(() => import('./components/GroupBrowser'));
 import ChallengeIntro from './components/dashboard/ChallengeIntro';
 const ChristmasFlair = lazy(() => import('./components/ChristmasFlair'));
 import { Game, GameType, Challenge, GameSubmission, User } from './types';
-import { getChallenge, getDailyGames, getLeaderboard, getSubmissionForToday, getGamesForChallenge, getSubmissionsForUser, getGameState, getDailyMessage, getPublicFeatureFlags, getServerVersion, DailyMessage as DailyMessageType, sendAppDeprecationEmailRequest } from './services/api';
+import { getChallenge, getDailyGames, getLeaderboard, getSubmissionForToday, getGamesForChallenge, getSubmissionsForUser, getGameState, getDailyMessage, getPublicFeatureFlags, getServerVersion, DailyMessage as DailyMessageType } from './services/api';
 import { getGameName } from './utils/game';
 import ScoringCriteria from './components/dashboard/ScoringCriteria';
 import AddToHomeScreen from './components/ui/AddToHomeScreen';
@@ -268,29 +268,6 @@ const MainContent: React.FC = () => {
   const [isMaintenance, setIsMaintenance] = useState(false);
   const [isBlockedApp, setIsBlockedApp] = useState(false);
   const [updateGate, setUpdateGate] = useState<UpdateGateInfo | null>(null);
-  const [deprecationEmailStatus, setDeprecationEmailStatus] = useState<{ sent: boolean, timestamp: string } | null>(null);
-  const [deprecationEmailSending, setDeprecationEmailSending] = useState(false);
-
-  useEffect(() => {
-    const sendOrCheckEmail = async () => {
-      if (isBlockedApp && user && !deprecationEmailSending && !deprecationEmailStatus) {
-        setDeprecationEmailSending(true);
-        try {
-          const res = await sendAppDeprecationEmailRequest(user.id);
-          setDeprecationEmailStatus({
-            sent: res.status === 'sent_now',
-            timestamp: res.timestamp
-          });
-        } catch (e) {
-          console.error("Failed to check or send deprecation email", e);
-        } finally {
-          setDeprecationEmailSending(false);
-        }
-      }
-    };
-    sendOrCheckEmail();
-  }, [isBlockedApp, user, deprecationEmailSending, deprecationEmailStatus]);
-
   // Memoize the set of submitted game IDs to avoid recalculation on every render
   const submittedGameIds = useMemo(() => new Set(allUserSubmissions.map(s => s.gameId)), [allUserSubmissions]);
 
@@ -948,17 +925,6 @@ const MainContent: React.FC = () => {
           >
             Open Play Store
           </button>
-          {user && (
-            <div className="mt-4 text-gray-300 font-medium bg-red-800/50 p-4 rounded-xl border border-red-700">
-              {deprecationEmailSending && <p className="animate-pulse">Checking email status...</p>}
-              {deprecationEmailStatus && deprecationEmailStatus.sent && (
-                <p>A link to the new app has just been sent to your email.</p>
-              )}
-              {deprecationEmailStatus && !deprecationEmailStatus.sent && (
-                <p>A link to the new app was previously sent to your email on {new Date(deprecationEmailStatus.timestamp).toLocaleDateString()}.</p>
-              )}
-            </div>
-          )}
         </div>
       </div>
     );

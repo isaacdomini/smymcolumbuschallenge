@@ -75,7 +75,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
         }
 
       } else if (currentView === 'signup') {
-        const response = await signup(name, email, password, false);
+        const response = await signup(name, email, password);
         if (pushNotifications && isSupported && notificationPermission === 'default') {
           setMessage(response.message + ' You can enable browser notifications after you log in.');
         } else {
