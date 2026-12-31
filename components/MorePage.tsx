@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useAuth } from '../hooks/useAuth';
 import AuthModal from './auth/AuthModal';
+import { FontSizeStepper, ThemeSegmentedControl } from './dashboard/ReadingDisplayControls';
 
 interface MorePageProps {
   navigate: (path: string) => void;
@@ -66,9 +67,26 @@ const MorePage: React.FC<MorePageProps> = ({ navigate }) => {
     .map((part) => part[0]?.toUpperCase() || '')
     .join('');
 
+  const readingAndAppearanceCard = (
+    <section className="selah-card space-y-4 rounded-xl border border-gray-700 bg-gray-800 p-4">
+      <h2 className="text-sm font-bold uppercase tracking-wide text-gray-400">
+        Reading &amp; Appearance
+      </h2>
+      <div>
+        <p className="mb-2 text-sm font-medium text-gray-200">Appearance</p>
+        <ThemeSegmentedControl />
+      </div>
+      <div className="border-t border-gray-700/80 pt-3.5">
+        <FontSizeStepper showPreview />
+      </div>
+    </section>
+  );
+
   return (
     <div className="mx-auto max-w-lg space-y-4">
       <h1 className="text-2xl font-bold text-yellow-400">More</h1>
+
+      {readingAndAppearanceCard}
 
       {user ? (
         <>

@@ -856,6 +856,10 @@ html.design-m3-expressive .selah-progress-circle:active {
   border-radius: 9999px;
 }
 
+.selah-bottom-nav-label {
+  white-space: nowrap;
+}
+
 /* Liquid Glass floating pill tab bar (?ui=ios) */
 html.design-liquid-glass {
   --selah-bottom-nav-height: 4.75rem;
@@ -984,6 +988,25 @@ html.design-m3-expressive .selah-bottom-nav-item.is-active {
 html.design-m3-expressive .selah-bottom-nav-item.is-active .selah-bottom-nav-icon {
   background-color: var(--m3-primary-container);
   color: var(--m3-on-primary-container);
+}
+
+@media (max-width: 359px) {
+  .selah-bottom-nav-item {
+    font-size: 10px;
+  }
+
+  .selah-bottom-nav-icon {
+    min-width: 2.25rem;
+  }
+
+  html.design-liquid-glass .selah-bottom-nav {
+    left: 0.5rem;
+    right: 0.5rem;
+  }
+
+  html.design-m3-expressive .selah-bottom-nav-icon {
+    min-width: 3.25rem;
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
