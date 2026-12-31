@@ -24,8 +24,24 @@ function addCalendarDays(dateStr: string, offset: number): string {
   return new Date(Date.UTC(y, m - 1, d + offset)).toISOString().slice(0, 10);
 }
 
-/** Calendar date (YYYY-MM-DD) that a plan day falls on, given PLAN_START (Day 1). */
-export function scheduledDateForDay(dayNumber: number, planStart: string = PLAN_START): string {
+/**
+ * Calendar date (YYYY-MM-DD) that a plan day falls on.
+ * When `planStart` begins on Jan 1 and `referenceDate` is provided, maps the day
+ * into the yearly cycle containing `referenceDate` (matching dailyReading.ts).
+ * In leap years, Dec 31 repeats Day 365.
+ */
+export function scheduledDateForDay(
+  dayNumber: number,
+  planStart: string = PLAN_START,
+  referenceDate?: string
+): string {
+  if (referenceDate && planStart.endsWith('-01-01')) {
+    const cycleYear = Math.max(Number(planStart.slice(0, 4)), Number(referenceDate.slice(0, 4)));
+    if (dayNumber === STREAK_TOTAL_DAYS && referenceDate === `${cycleYear}-12-31`) {
+      return referenceDate;
+    }
+    return addCalendarDays(`${cycleYear}-01-01`, dayNumber - 1);
+  }
   return addCalendarDays(planStart, dayNumber - 1);
 }
 
@@ -34,7 +50,8 @@ export function scheduledDateForDay(dayNumber: number, planStart: string = PLAN_
  *
  * Rules:
  * - A completion only counts toward streaks when plan day N is completed on the
- *   calendar date day N falls on (PLAN_START + N - 1) in the user's time zone.
+ *   calendar date day N falls on in the user's time zone for that yearly cycle
+ *   (starting Jan 1 each year from planStart; leap-year Dec 31 repeats Day 365).
  * - Completing a day early or late does not count.
  * - Missing a day breaks the streak; catching up later does not restore it.
  * - currentStreak counts consecutive on-time days ending today (if today is done
@@ -63,9 +80,11 @@ export function computeReadingStreaks(
     const completedDate = entry.completedAt instanceof Date ? entry.completedAt : new Date(entry.completedAt);
     if (Number.isNaN(completedDate.getTime())) continue;
 
-    const scheduled = scheduledDateForDay(dayNumber, planStart);
     const completedLocalDay = todayInPlanZone(completedDate, timeZone);
-    if (completedLocalDay === scheduled && completedLocalDay <= today) {
+    if (completedLocalDay < planStart || completedLocalDay > today) continue;
+
+    const scheduled = scheduledDateForDay(dayNumber, planStart, completedLocalDay);
+    if (completedLocalDay === scheduled) {
       onTimeDates.add(completedLocalDay);
     }
   }

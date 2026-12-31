@@ -199,6 +199,98 @@ describe('computeReadingStreaks', () => {
     assert.equal(scheduledDateForDay(365), '2027-12-31');
   });
 
+  it('maps plan days to the yearly cycle containing referenceDate (including leap years)', () => {
+    assert.equal(scheduledDateForDay(1, '2027-01-01', '2028-01-01'), '2028-01-01');
+    assert.equal(scheduledDateForDay(60, '2027-01-01', '2028-02-29'), '2028-02-29');
+    assert.equal(scheduledDateForDay(61, '2027-01-01', '2028-03-01'), '2028-03-01');
+    assert.equal(scheduledDateForDay(365, '2027-01-01', '2028-12-30'), '2028-12-30');
+    assert.equal(scheduledDateForDay(365, '2027-01-01', '2028-12-31'), '2028-12-31');
+  });
+
+  it('counts on-time completions in the 2028 yearly cycle and across leap day', () => {
+    const result = computeReadingStreaks(
+      [
+        { dayNumber: 1, completedAt: '2028-01-01T15:00:00Z' },
+        { dayNumber: 2, completedAt: '2028-01-02T15:00:00Z' },
+        { dayNumber: 3, completedAt: '2028-01-03T15:00:00Z' },
+      ],
+      { now: new Date('2028-01-03T18:00:00Z'), timeZone: 'America/New_York' }
+    );
+    assert.deepEqual(result, {
+      currentStreak: 3,
+      longestStreak: 3,
+      streakActiveToday: true,
+    });
+
+    const leapResult = computeReadingStreaks(
+      [
+        { dayNumber: 59, completedAt: '2028-02-28T15:00:00Z' },
+        { dayNumber: 60, completedAt: '2028-02-29T15:00:00Z' },
+        { dayNumber: 61, completedAt: '2028-03-01T15:00:00Z' },
+      ],
+      { now: new Date('2028-03-01T18:00:00Z'), timeZone: 'America/New_York' }
+    );
+    assert.deepEqual(leapResult, {
+      currentStreak: 3,
+      longestStreak: 3,
+      streakActiveToday: true,
+    });
+  });
+
+  it('continues streaks across the Dec 31, 2027 / Jan 1, 2028 boundary in local time zone', () => {
+    const completions = [
+      { dayNumber: 364, completedAt: '2027-12-30T15:00:00Z' },
+      { dayNumber: 365, completedAt: '2027-12-31T15:00:00Z' },
+      // 2027-12-31T19:00:00Z is 2028-01-01 00:30 IST (on time for 2028 Day 1)
+      // and 2027-12-31 14:00 EST (still Dec 31 in NY, wrong day for Day 1!)
+      { dayNumber: 1, completedAt: '2027-12-31T19:00:00Z' },
+    ];
+    const now = new Date('2027-12-31T20:00:00Z');
+
+    assert.deepEqual(
+      computeReadingStreaks(completions, { now, timeZone: 'Asia/Kolkata' }),
+      { currentStreak: 3, longestStreak: 3, streakActiveToday: true }
+    );
+    assert.deepEqual(
+      computeReadingStreaks(completions, { now, timeZone: 'America/New_York' }),
+      { currentStreak: 2, longestStreak: 2, streakActiveToday: true }
+    );
+  });
+
+  it('keeps streaks alive on leap-year Dec 31 when Day 365 is repeated', () => {
+    const completions = [
+      { dayNumber: 364, completedAt: '2028-12-29T15:00:00Z' },
+      { dayNumber: 365, completedAt: '2028-12-31T15:00:00Z' },
+      { dayNumber: 1, completedAt: '2029-01-01T15:00:00Z' },
+    ];
+    assert.deepEqual(
+      computeReadingStreaks(completions, {
+        now: new Date('2028-12-31T18:00:00Z'),
+        timeZone: 'America/New_York',
+      }),
+      { currentStreak: 1, longestStreak: 1, streakActiveToday: true }
+    );
+    assert.deepEqual(
+      computeReadingStreaks(completions, {
+        now: new Date('2029-01-01T18:00:00Z'),
+        timeZone: 'America/New_York',
+      }),
+      { currentStreak: 2, longestStreak: 2, streakActiveToday: true }
+    );
+  });
+
+  it('does not count a 2027 completion as active in the 2028 cycle', () => {
+    const result = computeReadingStreaks(
+      [{ dayNumber: 1, completedAt: '2027-01-01T15:00:00Z' }],
+      { now: new Date('2028-01-01T15:00:00Z'), timeZone: 'America/New_York' }
+    );
+    assert.deepEqual(result, {
+      currentStreak: 0,
+      longestStreak: 1,
+      streakActiveToday: false,
+    });
+  });
+
   it('evaluates the same UTC instant differently in Asia/Kolkata vs America/Los_Angeles', () => {
     // 2027-01-01T19:00:00Z is:
     //   - 2027-01-02 00:30 IST in Asia/Kolkata (Day 2 has started)
