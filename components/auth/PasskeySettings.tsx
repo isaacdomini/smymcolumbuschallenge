@@ -89,6 +89,13 @@ const PasskeySettings: React.FC<{ locationPath?: string }> = ({ locationPath }) 
   };
 
   const native = Capacitor.isNativePlatform();
+  const platform = Capacitor.getPlatform();
+  const isAndroidNative = native && platform === 'android';
+  const isIOSNative = native && platform === 'ios';
+
+  const openPasskeysInBrowser = () => {
+    window.open('https://smymgame.tesarsoft.com/profile#passkeys', '_system');
+  };
 
   return (
     <div id="passkeys" className="mt-10 pt-6 border-t border-gray-700">
@@ -160,11 +167,26 @@ const PasskeySettings: React.FC<{ locationPath?: string }> = ({ locationPath }) 
           {busy ? 'Waiting for passkey…' : passkeys.length > 0 ? 'Add Passkey' : 'Set up Passkey'}
         </button>
       ) : (
-        <p className="text-gray-300 bg-gray-900/60 border border-gray-700 rounded-lg px-4 py-3">
-          {native
-            ? 'Passkeys are not available in this version of the app. Update the app, or open Selah in Safari or Chrome to set up a passkey.'
-            : 'This browser does not support passkeys. Try a current version of Safari, Chrome, or Edge, or use the Selah app.'}
-        </p>
+        <div className="bg-gray-900/60 border border-gray-700 rounded-lg px-4 py-3 space-y-3">
+          <p className="text-gray-300">
+            {native
+              ? isAndroidNative
+                ? 'Passkeys are not enabled in this version of the Selah Android app yet. Update the app once available, or open Selah in Chrome to set up a passkey.'
+                : isIOSNative
+                  ? 'Passkeys are not available in this version of the Selah iOS app. Update the app, or open Selah in Safari to set up a passkey.'
+                  : 'Passkeys are not available in this version of the app. Update the app, or open Selah in your browser to set up a passkey.'
+              : 'This browser does not support passkeys. Try a current version of Safari, Chrome, or Edge, or use the Selah app.'}
+          </p>
+          {native && (
+            <button
+              type="button"
+              onClick={openPasskeysInBrowser}
+              className="selah-btn-secondary bg-gray-800 hover:bg-gray-700 border border-gray-600 text-yellow-400 font-semibold py-2 px-4 rounded-lg text-sm transition-colors"
+            >
+              {isAndroidNative ? 'Open in Chrome' : isIOSNative ? 'Open in Safari' : 'Open in Browser'}
+            </button>
+          )}
+        </div>
       )}
     </div>
   );
