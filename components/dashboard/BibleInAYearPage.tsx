@@ -128,6 +128,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const progressMutationSeqRef = useRef(0);
   const appliedStreakSeqRef = useRef(0);
   const progressStateVersionRef = useRef(0);
+  const dayMutationVersionsRef = useRef<Map<number, { version: number; completed: boolean }>>(new Map());
   const progressUserIdRef = useRef<string | null>(null);
   const readingContentRef = useRef<HTMLDivElement | null>(null);
   const readingEndSentinelRef = useRef<HTMLDivElement | null>(null);
@@ -222,6 +223,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       progressMutationSeqRef.current++;
       appliedStreakSeqRef.current = progressMutationSeqRef.current;
       progressStateVersionRef.current++;
+      dayMutationVersionsRef.current.clear();
     }
     if (!user) {
       setCompletedDays([]);
@@ -234,23 +236,29 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     }
     const uid = user.id;
     const loadVersion = progressStateVersionRef.current;
+    const loadStreakSeq = ++progressMutationSeqRef.current;
+    const loadPrefsSeq = prefsSaveSeq.current;
     (async () => {
       try {
         const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/progress`), { headers: await authHeaders() });
         if (!res.ok) return;
         const json = await res.json();
-        if (cancelled) return;
-        if (
-          loadVersion === progressStateVersionRef.current &&
-          inFlightCompleteDaysRef.current.size === 0
-        ) {
-          appliedStreakSeqRef.current = progressMutationSeqRef.current;
-          setCompletedDays(Array.isArray(json.completedDays) ? json.completedDays : []);
-          setCurrentStreak(typeof json.currentStreak === 'number' ? json.currentStreak : 0);
-          setLongestStreak(typeof json.longestStreak === 'number' ? json.longestStreak : 0);
-          setStreakActiveToday(!!json.streakActiveToday);
+        if (cancelled || userIdRef.current !== uid) return;
+        const serverDays = Array.isArray(json.completedDays) ? json.completedDays : [];
+        const merged = new Set<number>(serverDays);
+        for (const [mutatedDay, mutation] of dayMutationVersionsRef.current.entries()) {
+          if (mutation.version > loadVersion) {
+            if (mutation.completed) merged.add(mutatedDay);
+            else merged.delete(mutatedDay);
+          }
         }
-        if (json.preferences) setPrefs(json.preferences);
+        const mergedDays = Array.from(merged).sort((a, b) => a - b);
+        completedDaysRef.current = mergedDays;
+        setCompletedDays(mergedDays);
+        applyStreakSnapshotIfLatest(json, loadStreakSeq);
+        if (json.preferences && prefsSaveSeq.current === loadPrefsSeq) {
+          setPrefs(json.preferences);
+        }
         setProgressLoadedFor(uid);
       } catch { }
     })();
@@ -298,11 +306,15 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   };
 
   const applyDayCompletionChange = useCallback((d: number, completed: boolean) => {
+    const nextVersion = ++progressStateVersionRef.current;
+    dayMutationVersionsRef.current.set(d, { version: nextVersion, completed });
     setCompletedDays(prev => {
       const has = prev.includes(d);
-      if (completed && !has) return [...prev, d].sort((a, b) => a - b);
-      if (!completed && has) return prev.filter(dayNumber => dayNumber !== d);
-      return prev;
+      const next = completed && !has
+        ? [...prev, d].sort((a, b) => a - b)
+        : (!completed && has ? prev.filter(dayNumber => dayNumber !== d) : prev);
+      completedDaysRef.current = next;
+      return next;
     });
   }, []);
 
@@ -333,7 +345,6 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       const json = await res.json().catch(() => null);
       if (userIdRef.current !== uid) return false;
       autoCompletedKeysRef.current.add(key);
-      progressStateVersionRef.current++;
       applyDayCompletionChange(d, true);
       applyStreakSnapshotIfLatest(json, reqSeq);
       setCelebration(prev => ({ day: d, key: prev.key + 1 }));
@@ -370,7 +381,6 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         const json = await res.json().catch(() => null);
         if (userIdRef.current !== uid) return;
         autoCompletedKeysRef.current.add(`${uid}:${d}`);
-        progressStateVersionRef.current++;
         applyDayCompletionChange(d, completed);
         applyStreakSnapshotIfLatest(json, reqSeq);
         if (completed) setCelebration(prev => ({ day: d, key: prev.key + 1 }));
@@ -667,7 +677,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   );
 
   // Only label times as device-local while this device actually schedules its own reminders.
-  // If local scheduling failed (or notifications aren't allowed), the server sends them in Eastern Time.
+  // Otherwise, the server sends them in the user's synced time zone (defaulting to Eastern Time).
   const [localReminderTimes, setLocalReminderTimes] = useState(false);
   useEffect(() => {
     let active = true;
