@@ -6,6 +6,7 @@ interface BottomNavProps {
 }
 
 const MORE_PREFIXES = ['/more', '/profile', '/support', '/privacy', '/admin', '/groups', '/request-deletion'];
+const CHALLENGES_PREFIXES = ['/challenges', '/game', '/history', '/message-viewer'];
 
 function isPathMatch(pathname: string, prefix: string): boolean {
   return pathname === prefix || pathname.startsWith(`${prefix}/`);
@@ -72,9 +73,9 @@ const MoreIcon: React.FC<{ active: boolean }> = ({ active }) => (
 
 const BottomNav: React.FC<BottomNavProps> = ({ locationPath, navigate }) => {
   const pathname = locationPath.split(/[?#]/)[0] || '/';
-  const isReadings = pathname === '/' || isPathMatch(pathname, '/bible-in-a-year');
   const isMore = MORE_PREFIXES.some((prefix) => isPathMatch(pathname, prefix));
-  const isChallenges = !isReadings && !isMore;
+  const isChallenges = CHALLENGES_PREFIXES.some((prefix) => isPathMatch(pathname, prefix));
+  const isReadings = !isMore && !isChallenges;
 
   const tabs = [
     {
