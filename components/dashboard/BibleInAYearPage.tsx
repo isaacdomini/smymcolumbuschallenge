@@ -34,17 +34,24 @@ interface Preferences {
 
 const DEFAULT_PREFS: Preferences = { readingRemindersEnabled: true, morningReminderHour: 5, eveningReminderHour: 19 };
 
-function readLocationParts(locationPath?: string): { pathname: string; search: string } {
-  const rawLoc = locationPath ?? `${window.location.pathname}${window.location.search}`;
-  const withoutHash = rawLoc.split('#')[0] || '/';
+function readLocationParts(locationPath?: string): { pathname: string; search: string; hash: string } {
+  const rawLoc = locationPath ?? `${window.location.pathname}${window.location.search}${window.location.hash}`;
+  const hashIndex = rawLoc.indexOf('#');
+  const hash = hashIndex === -1 ? '' : rawLoc.slice(hashIndex);
+  const withoutHash = (hashIndex === -1 ? rawLoc : rawLoc.slice(0, hashIndex)) || '/';
   const qIndex = withoutHash.indexOf('?');
-  if (qIndex === -1) return { pathname: withoutHash || '/', search: '' };
-  return { pathname: withoutHash.slice(0, qIndex) || '/', search: withoutHash.slice(qIndex) };
+  if (qIndex === -1) return { pathname: withoutHash || '/', search: '', hash };
+  return { pathname: withoutHash.slice(0, qIndex) || '/', search: withoutHash.slice(qIndex), hash };
+}
+
+function isTodayFullReadingRoute(locationPath?: string): boolean {
+  const { pathname } = readLocationParts(locationPath);
+  return pathname === '/bible-in-a-year/today' || pathname === '/bible-in-a-year/today/';
 }
 
 function isFullReadingRoute(locationPath?: string): boolean {
   const { pathname, search } = readLocationParts(locationPath);
-  if (/^\/bible-in-a-year\/\d+/.test(pathname)) return true;
+  if (/^\/bible-in-a-year\/(?:\d+|today)(?:\/|$)/.test(pathname)) return true;
   if (pathname === '/bible-in-a-year' && search) {
     const q = new URLSearchParams(search).get('day');
     const n = q ? Number(q) : NaN;
@@ -112,7 +119,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const prevIsFullReadingRef = useRef(isFullReading);
   const isFullReadingRef = useRef(isFullReading);
   isFullReadingRef.current = isFullReading;
-  const pendingMidnightRolloverRef = useRef(false);
+  const pendingMidnightRolloverRef = useRef(isTodayFullReadingRoute(locationPath));
   const programmaticScrollUntilRef = useRef(0);
   const userIdRef = useRef<string | null>(user?.id ?? null);
   userIdRef.current = user?.id ?? null;
@@ -276,6 +283,24 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   // don't fire popstate, so follow the route the app passes in.
   useEffect(() => {
     if (locationPath === undefined) return;
+    if (isTodayFullReadingRoute(locationPath)) {
+      if (data && loadedDate.current === todayOnDevice()) {
+        pendingMidnightRolloverRef.current = false;
+        const { search, hash } = readLocationParts(locationPath);
+        const params = new URLSearchParams(search);
+        params.delete('day');
+        const qs = params.toString();
+        navigate(`/bible-in-a-year/${data.today_day}${qs ? `?${qs}` : ''}${hash}`, undefined, { replace: true });
+        return;
+      }
+      pendingMidnightRolloverRef.current = true;
+      if (dayRef.current !== null) {
+        setDay(null);
+      } else if (loadedDate.current && loadedDate.current !== todayOnDevice()) {
+        setReloadKey(k => k + 1);
+      }
+      return;
+    }
     pendingMidnightRolloverRef.current = false;
     setDay(dayFromLocation(locationPath));
   }, [locationPath]);

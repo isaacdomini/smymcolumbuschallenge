@@ -6,6 +6,7 @@ import { currentCycleYear } from './readingStreaks.js';
 import {
     type PushPayload,
     READING_REMINDER_TITLE,
+    READING_REMINDER_TYPE,
     GUEST_REMINDER_HOUR,
     REMINDER_RETRY_UNTIL_HOUR,
     readingPageUrl,
@@ -22,6 +23,7 @@ import {
 export type { PushPayload };
 export {
     READING_REMINDER_TITLE,
+    READING_REMINDER_TYPE,
     GUEST_REMINDER_HOUR,
     REMINDER_RETRY_UNTIL_HOUR,
     readingPageUrl,

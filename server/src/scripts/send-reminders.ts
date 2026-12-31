@@ -66,7 +66,8 @@ const sendReminders = async () => {
 
       return sendPushNotification(user.id, {
         title: "Daily Challenge Reminder",
-        body: bodyText
+        body: bodyText,
+        url: '/challenges'
       });
     });
 

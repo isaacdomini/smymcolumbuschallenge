@@ -12,7 +12,12 @@ import {
   isBeforePlanStart,
   evaluateUserReminderSchedule,
   evaluateUserEveningStreakReminder,
+  buildReflectionReminderPayload,
+  buildEveningReminderPayload,
+  REFLECTION_FALLBACK,
+  READING_REMINDER_TYPE,
 } from './readingReminderSchedule.js';
+import { sanitizePushUrl, buildPushData, buildApnsPayload } from './push.js';
 import { parseValidTimeZone } from './dailyReading.js';
 
 describe('computeReadingStreaks', () => {
@@ -629,5 +634,52 @@ describe('cycle year selection and leap years', () => {
     assert.equal(currentCycleYear(now, 'Asia/Kolkata'), 2028);
     assert.equal(currentCycleYear(now, 'America/New_York'), 2027);
     assert.equal(currentCycleYear(new Date('2026-12-31T19:00:00Z'), 'America/New_York'), 2027);
+  });
+});
+
+describe('notification tap payloads', () => {
+  it('tags reading reminder payloads with reading_reminder type and full-reading urls', () => {
+    const sample = { day: 12, readings: [{ label: { en: 'Genesis 25' } }] };
+    const morning = buildReflectionReminderPayload(sample);
+    assert.equal(morning.url, '/bible-in-a-year/12');
+    assert.equal(morning.type, READING_REMINDER_TYPE);
+
+    const evening = buildEveningReminderPayload(sample, 5);
+    assert.equal(evening.url, '/bible-in-a-year/12');
+    assert.equal(evening.type, READING_REMINDER_TYPE);
+    assert.equal(evening.body.startsWith("Don't lose your 5-day streak! "), true);
+
+    assert.equal(REFLECTION_FALLBACK.url, '/bible-in-a-year/today');
+    assert.equal(REFLECTION_FALLBACK.type, READING_REMINDER_TYPE);
+
+    const fallbackMorning = buildReflectionReminderPayload(null);
+    assert.equal(fallbackMorning.url, '/bible-in-a-year/today');
+    assert.equal(fallbackMorning.type, READING_REMINDER_TYPE);
+  });
+
+  it('sanitizes push urls and puts url/type at top level of APNs userInfo', () => {
+    assert.equal(sanitizePushUrl('/challenges'), '/challenges');
+    assert.equal(sanitizePushUrl('/bible-in-a-year/7'), '/bible-in-a-year/7');
+    assert.equal(sanitizePushUrl('https://evil.example/x'), '/');
+    assert.equal(sanitizePushUrl('//evil.example/x'), '/');
+    assert.equal(sanitizePushUrl('/\\evil.example'), '/');
+    assert.equal(sanitizePushUrl(undefined), '/');
+
+    assert.deepEqual(buildPushData({ url: '/bible-in-a-year/7', type: 'reading_reminder' }), {
+      url: '/bible-in-a-year/7',
+      type: 'reading_reminder',
+    });
+    assert.deepEqual(buildPushData({ url: '/challenges' }), {
+      url: '/challenges',
+    });
+
+    assert.deepEqual(buildApnsPayload({ url: '/bible-in-a-year/7', type: 'reading_reminder' }), {
+      url: '/bible-in-a-year/7',
+      type: 'reading_reminder',
+      data: {
+        url: '/bible-in-a-year/7',
+        type: 'reading_reminder',
+      },
+    });
   });
 });
