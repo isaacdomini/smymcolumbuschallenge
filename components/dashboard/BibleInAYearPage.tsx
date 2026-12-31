@@ -66,6 +66,9 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const [progressReloadKey, setProgressReloadKey] = useState(0);
 
   const [completedDays, setCompletedDays] = useState<number[]>([]);
+  const [currentStreak, setCurrentStreak] = useState(0);
+  const [longestStreak, setLongestStreak] = useState(0);
+  const [streakActiveToday, setStreakActiveToday] = useState(false);
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFS);
   const [savingDay, setSavingDay] = useState<number | null>(null);
   const [prefsStatus, setPrefsStatus] = useState<string | null>(null);
@@ -138,14 +141,24 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   // Load progress for logged-in users
   useEffect(() => {
     let cancelled = false;
-    if (!user) { setCompletedDays([]); setPrefs(DEFAULT_PREFS); return; }
+    if (!user) {
+      setCompletedDays([]);
+      setCurrentStreak(0);
+      setLongestStreak(0);
+      setStreakActiveToday(false);
+      setPrefs(DEFAULT_PREFS);
+      return;
+    }
     (async () => {
       try {
-        const res = await apiFetch(`${API_BASE_URL}/bible-reading/progress`, { headers: await authHeaders() });
+        const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/progress`), { headers: await authHeaders() });
         if (!res.ok) return;
         const json = await res.json();
         if (cancelled) return;
         setCompletedDays(Array.isArray(json.completedDays) ? json.completedDays : []);
+        setCurrentStreak(typeof json.currentStreak === 'number' ? json.currentStreak : 0);
+        setLongestStreak(typeof json.longestStreak === 'number' ? json.longestStreak : 0);
+        setStreakActiveToday(!!json.streakActiveToday);
         if (json.preferences) setPrefs(json.preferences);
       } catch { }
     })();
@@ -184,18 +197,26 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     const completed = !completedDays.includes(d);
     setSavingDay(d);
     try {
-      const res = await apiFetch(`${API_BASE_URL}/bible-reading/complete`, {
+      const res = await apiFetch(withDeviceTimeZone(`${API_BASE_URL}/bible-reading/complete`), {
         method: 'POST',
         headers: await authHeaders(),
         body: JSON.stringify({ dayNumber: d, completed }),
       });
       if (res.ok) {
-        setCompletedDays(prev => {
-          const has = prev.includes(d);
-          if (completed && !has) return [...prev, d].sort((a, b) => a - b);
-          if (!completed && has) return prev.filter(dayNumber => dayNumber !== d);
-          return prev;
-        });
+        const json = await res.json().catch(() => null);
+        if (json && Array.isArray(json.completedDays)) {
+          setCompletedDays(json.completedDays);
+        } else {
+          setCompletedDays(prev => {
+            const has = prev.includes(d);
+            if (completed && !has) return [...prev, d].sort((a, b) => a - b);
+            if (!completed && has) return prev.filter(dayNumber => dayNumber !== d);
+            return prev;
+          });
+        }
+        if (json && typeof json.currentStreak === 'number') setCurrentStreak(json.currentStreak);
+        if (json && typeof json.longestStreak === 'number') setLongestStreak(json.longestStreak);
+        if (json && typeof json.streakActiveToday === 'boolean') setStreakActiveToday(json.streakActiveToday);
         // Marking today done cancels its remaining local reminders (and unmarking restores them).
         refreshLocalReadingReminders().catch(() => { });
       }
@@ -864,13 +885,40 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         </div>
 
         {user && (
-          <div className="mt-3">
-            <div className="flex justify-between text-sm text-gray-300 mb-1">
-              <span>{completedDays.length} / {totalDays} days completed</span>
-              <span>{pct}%</span>
+          <div className="mt-3 space-y-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span
+                className={`selah-chip inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-semibold ${
+                  currentStreak > 0
+                    ? streakActiveToday
+                      ? 'border-orange-500/50 bg-orange-500/15 text-orange-300'
+                      : 'border-yellow-500/40 bg-yellow-500/10 text-yellow-200'
+                    : 'border-gray-600 bg-gray-900/60 text-gray-300'
+                }`}
+                aria-label={`${currentStreak} day reading streak`}
+              >
+                <span aria-hidden="true">🔥</span>
+                <span>{currentStreak} day streak</span>
+              </span>
+              <span className="selah-chip inline-flex items-center gap-1.5 rounded-full border border-gray-600 bg-gray-900/60 px-3 py-1 text-xs font-semibold text-gray-300">
+                <span>Longest: {longestStreak} {longestStreak === 1 ? 'day' : 'days'}</span>
+              </span>
+              {data?.is_preview ? (
+                <span className="text-xs text-gray-400">Streaks start Jan 1, 2027</span>
+              ) : (
+                currentStreak > 0 && !streakActiveToday && (
+                  <span className="text-xs text-yellow-300/90">Read today to keep it going</span>
+                )
+              )}
             </div>
-            <div className="w-full h-3 bg-gray-700 rounded-full overflow-hidden">
-              <div className="h-full bg-green-500 transition-all" style={{ width: `${pct}%` }} />
+            <div>
+              <div className="flex justify-between text-sm text-gray-300 mb-1">
+                <span>{completedDays.length} / {totalDays} days completed</span>
+                <span>{pct}%</span>
+              </div>
+              <div className="w-full h-3 bg-gray-700 rounded-full overflow-hidden">
+                <div className="h-full bg-green-500 transition-all" style={{ width: `${pct}%` }} />
+              </div>
             </div>
           </div>
         )}

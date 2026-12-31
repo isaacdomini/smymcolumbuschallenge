@@ -8,7 +8,7 @@ import { getVapidPublicKey, saveSubscription, detachSubscription } from '../serv
 import { manualLog, getClientIp } from '../middleware/logger.js';
 import { getFeatureFlag } from '../utils/featureFlags.js';
 import { authenticateToken, authenticateOptional } from '../middleware/auth.js';
-import { getCompletedDays, setDayCompleted, getReadingPreferences, updateReadingPreferences, TOTAL_READING_DAYS } from '../services/bibleReadingProgress.js';
+import { getUserReadingProgress, setDayCompleted, getReadingPreferences, updateReadingPreferences, TOTAL_READING_DAYS } from '../services/bibleReadingProgress.js';
 import { getDailyReading, resolveTimeZone } from '../services/dailyReading.js';
 
 const router = Router();
@@ -254,17 +254,22 @@ router.post('/log-visit', async (req: Request, res: Response) => {
 router.get('/bible-reading/progress', authenticateToken, async (req: Request, res: Response) => {
   try {
     const userId = req.user!.id;
-    const [completedDays, preferences] = await Promise.all([
-      getCompletedDays(userId),
+    const tz = resolveTimeZone(req.query.tz);
+    const now = new Date();
+    const [{ completedDays, streaks }, preferences] = await Promise.all([
+      getUserReadingProgress(userId, tz, now),
       getReadingPreferences(userId),
     ]);
-    const today = getDailyReading(null, new Date(), resolveTimeZone(req.query.tz));
+    const today = getDailyReading(null, now, tz);
     res.set('Cache-Control', 'private, no-cache');
     res.json({
       completedDays,
       totalDays: TOTAL_READING_DAYS,
       currentDay: today?.today_day ?? today?.day ?? 1,
       preferences,
+      currentStreak: streaks.currentStreak,
+      longestStreak: streaks.longestStreak,
+      streakActiveToday: streaks.streakActiveToday,
     });
   } catch (error) {
     console.error('Get bible reading progress error:', error);
@@ -283,8 +288,17 @@ router.post('/bible-reading/complete', authenticateToken, async (req: Request, r
     if (typeof completed !== 'boolean') {
       return res.status(400).json({ error: 'completed must be true or false' });
     }
-    const completedDays = await setDayCompleted(userId, dayNumber, completed);
-    res.json({ completedDays, dayNumber, completed });
+    const tz = resolveTimeZone(req.query.tz ?? req.body?.tz);
+    await setDayCompleted(userId, dayNumber, completed);
+    const { completedDays, streaks } = await getUserReadingProgress(userId, tz);
+    res.json({
+      completedDays,
+      dayNumber,
+      completed,
+      currentStreak: streaks.currentStreak,
+      longestStreak: streaks.longestStreak,
+      streakActiveToday: streaks.streakActiveToday,
+    });
   } catch (error) {
     console.error('Set bible reading completion error:', error);
     res.status(500).json({ error: 'Internal server error' });

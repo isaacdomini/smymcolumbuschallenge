@@ -370,7 +370,10 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
    ON CONFLICT (key) DO NOTHING`,
 
   // When a device's local reading reminder schedule runs out (replaces the 28-days-since-sync check)
-  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS local_reminders_until TIMESTAMPTZ`
+  `ALTER TABLE push_subscriptions ADD COLUMN IF NOT EXISTS local_reminders_until TIMESTAMPTZ`,
+
+  // Exact UTC instant for new Bible in a Year completions (existing rows stay NULL and fall back to completed_at)
+  `ALTER TABLE bible_reading_completions ADD COLUMN IF NOT EXISTS completed_at_tz TIMESTAMPTZ`
 ];
 
 async function runMigrations() {
