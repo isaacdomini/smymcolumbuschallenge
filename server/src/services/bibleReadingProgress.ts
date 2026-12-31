@@ -1,4 +1,5 @@
 import pool from '../db/pool.js';
+import { computeReadingStreaks, ReadingCompletionRecord, ReadingStreakSummary } from './readingStreaks.js';
 
 export const TOTAL_READING_DAYS = 365;
 
@@ -22,10 +23,41 @@ export async function getCompletedDays(userId: string): Promise<number[]> {
     return result.rows.map((r: any) => r.day_number);
 }
 
+/**
+ * Returns each completion with a timezone-unambiguous UTC timestamp.
+ * Uses completed_at_tz when present; falls back to completed_at interpreted in the DB session timezone.
+ */
+export async function getUserCompletions(userId: string): Promise<ReadingCompletionRecord[]> {
+    const result = await pool.query(
+        `SELECT day_number,
+                COALESCE(completed_at_tz, completed_at AT TIME ZONE current_setting('TimeZone')) AS completed_at
+         FROM bible_reading_completions
+         WHERE user_id = $1
+         ORDER BY day_number`,
+        [userId]
+    );
+    return result.rows.map((r: any) => ({
+        dayNumber: Number(r.day_number),
+        completedAt: r.completed_at,
+    }));
+}
+
+export async function getUserReadingProgress(
+    userId: string,
+    timeZone?: string,
+    now: Date = new Date()
+): Promise<{ completedDays: number[]; streaks: ReadingStreakSummary }> {
+    const completions = await getUserCompletions(userId);
+    return {
+        completedDays: completions.map(c => c.dayNumber),
+        streaks: computeReadingStreaks(completions, { now, timeZone }),
+    };
+}
+
 export async function setDayCompleted(userId: string, dayNumber: number, completed: boolean): Promise<number[]> {
     if (completed) {
         await pool.query(
-            'INSERT INTO bible_reading_completions (user_id, day_number) VALUES ($1, $2) ON CONFLICT (user_id, day_number) DO NOTHING',
+            'INSERT INTO bible_reading_completions (user_id, day_number, completed_at_tz) VALUES ($1, $2, NOW()) ON CONFLICT (user_id, day_number) DO NOTHING',
             [userId, dayNumber]
         );
     } else {
