@@ -4,6 +4,7 @@ import { BannerMessage } from '@/components/BannerMessage';
 import { AuthProvider, useAuth } from '@/hooks/useAuth';
 import { useLogger } from './hooks/useLogger';
 import Header from './components/Header';
+import BottomNav from './components/BottomNav';
 import AttributionFooter from './components/AttributionFooter';
 import Countdown from './components/dashboard/Countdown';
 import Leaderboard from './components/dashboard/Leaderboard';
@@ -26,6 +27,7 @@ const AdminDashboard = lazy(() => import('./components/admin/AdminDashboard'));
 const PrivacyPolicy = lazy(() => import('./components/PrivacyPolicy'));
 const DeleteAccount = lazy(() => import('./components/auth/DeleteAccount'));
 const Profile = lazy(() => import('./components/Profile'));
+const MorePage = lazy(() => import('./components/MorePage'));
 const LongTextPage = lazy(() => import('./components/LongTextPage'));
 const GroupBrowser = lazy(() => import('./components/GroupBrowser'));
 import ChallengeIntro from './components/dashboard/ChallengeIntro';
@@ -500,7 +502,7 @@ const MainContent: React.FC = () => {
   }, []);
 
   const fetchInitialData = useCallback(async () => {
-    if (locationPath.startsWith('/reset-password') || locationPath.startsWith('/admin') || locationPath.startsWith('/privacy') || locationPath.startsWith('/request-deletion') || locationPath.startsWith('/profile') || locationPath === '/message-viewer' || locationPath.startsWith('/groups') || locationPath.startsWith('/join/')) {
+    if (locationPath.startsWith('/reset-password') || locationPath.startsWith('/admin') || locationPath.startsWith('/privacy') || locationPath.startsWith('/request-deletion') || locationPath.startsWith('/profile') || locationPath.startsWith('/more') || locationPath === '/message-viewer' || locationPath.startsWith('/groups') || locationPath.startsWith('/join/')) {
       setIsLoading(false);
       return;
     }
@@ -639,6 +641,9 @@ const MainContent: React.FC = () => {
     }
     if (locationPath.startsWith('/profile')) {
       return <Profile onBack={() => navigate('/')} locationPath={locationPath} />;
+    }
+    if (locationPath === '/more' || locationPath.startsWith('/more/')) {
+      return <MorePage navigate={navigate} />;
     }
     if (locationPath.startsWith('/message-viewer')) {
       return <LongTextPage navigate={navigate} />;
@@ -934,9 +939,11 @@ const MainContent: React.FC = () => {
     );
   }
 
+  const isGameRoute = locationPath.startsWith('/game/');
+
   return (
     <IonApp>
-      {locationPath.startsWith('/game/') ? (
+      {isGameRoute ? (
         <header className="selah-header bg-gray-800 shadow-md relative z-20 pt-safe-top">
           <div className="container mx-auto px-4 py-3 flex items-center">
             <button onClick={() => navigate('/')} className="flex items-center gap-1.5 text-gray-300 hover:text-yellow-400 transition-colors">
@@ -952,7 +959,7 @@ const MainContent: React.FC = () => {
 
       <IonContent className="text-gray-100 font-sans">
 
-        {!locationPath.startsWith('/game/') && (
+        {!isGameRoute && (
           <IonRefresher slot="fixed" onIonRefresh={handleRefresh}>
             <IonRefresherContent></IonRefresherContent>
           </IonRefresher>
@@ -960,7 +967,11 @@ const MainContent: React.FC = () => {
 
         <main
           className="container mx-auto px-4 pt-5 pb-6 md:px-6 md:pt-7"
-          style={{ paddingBottom: 'calc(1.5rem + env(safe-area-inset-bottom, 0px))' }}
+          style={{
+            paddingBottom: isGameRoute
+              ? 'calc(1.5rem + env(safe-area-inset-bottom, 0px))'
+              : 'calc(var(--selah-bottom-nav-height, 4rem) + 1.5rem + env(safe-area-inset-bottom, 0px))',
+          }}
         >
           {globalMessage && (
             <div className="mb-4 p-4 text-center bg-green-700 text-white rounded-lg shadow-lg animate-fade-in">
@@ -976,9 +987,11 @@ const MainContent: React.FC = () => {
           <AttributionFooter />
         </main>
 
-        <AddToHomeScreen />
+        <AddToHomeScreen offsetForBottomNav={!isGameRoute} />
         {showChristmasFlair && <Suspense fallback={null}><ChristmasFlair /></Suspense>}
       </IonContent>
+
+      {!isGameRoute && <BottomNav locationPath={locationPath} navigate={navigate} />}
     </IonApp >
   );
 };

@@ -12,7 +12,11 @@ interface BeforeInstallPromptEvent extends Event {
     prompt(): Promise<void>;
 }
 
-const AddToHomeScreen: React.FC = () => {
+interface AddToHomeScreenProps {
+    offsetForBottomNav?: boolean;
+}
+
+const AddToHomeScreen: React.FC<AddToHomeScreenProps> = ({ offsetForBottomNav = true }) => {
     const [showBanner, setShowBanner] = useState(false);
     const [promptType, setPromptType] = useState<'ios' | 'android' | null>(null);
     const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
@@ -122,7 +126,10 @@ const AddToHomeScreen: React.FC = () => {
     );
 
     return (
-        <div className="selah-sheet fixed bottom-0 left-0 right-0 bg-gray-800 border-t border-yellow-500/30 p-4 shadow-2xl z-50 animate-slide-up pb-safe-bottom">
+        <div
+            className={`selah-sheet fixed left-0 right-0 bg-gray-800 border-t border-yellow-500/30 p-4 shadow-2xl z-50 animate-slide-up ${offsetForBottomNav ? '' : 'bottom-0 pb-safe-bottom'}`}
+            style={offsetForBottomNav ? { bottom: 'calc(var(--selah-bottom-nav-height, 4rem) + env(safe-area-inset-bottom, 0px))' } : undefined}
+        >
             <div className="max-w-md mx-auto">
                 {promptType === 'ios' ? renderIOSInstructions() : renderAndroidInstructions()}
             </div>

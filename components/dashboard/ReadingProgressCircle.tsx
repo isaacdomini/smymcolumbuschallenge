@@ -160,9 +160,9 @@ const ReadingProgressCircle: React.FC<ReadingProgressCircleProps> = ({
 
   const bottom = audioBarVisible
     ? (audioBarDismissed
-      ? 'calc(4.5rem + env(safe-area-inset-bottom, 0px))'
-      : 'calc(10.25rem + env(safe-area-inset-bottom, 0px))')
-    : 'calc(1.25rem + env(safe-area-inset-bottom, 0px))';
+      ? 'calc(var(--selah-bottom-nav-height, 4rem) + 4.25rem + env(safe-area-inset-bottom, 0px))'
+      : 'calc(var(--selah-bottom-nav-height, 4rem) + 10rem + env(safe-area-inset-bottom, 0px))')
+    : 'calc(var(--selah-bottom-nav-height, 4rem) + 1rem + env(safe-area-inset-bottom, 0px))';
 
   const ariaLabel = completed
     ? `Day ${day} reading completed. Scroll to top`
