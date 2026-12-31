@@ -1,6 +1,8 @@
 import pool from '../db/pool.js';
-import { getDailyReading, todayInPlanZone, PLAN_START } from './dailyReading.js';
+import { getDailyReading, todayInPlanZone, PLAN_START, PLAN_TIME_ZONE } from './dailyReading.js';
 import { sendPushToSubscriptionRows, PushDeliveryResult, PushSubscriptionRow } from './push.js';
+import { getUserCompletions } from './bibleReadingProgress.js';
+import { computeReadingStreaks } from './readingStreaks.js';
 
 /**
  * Devices on a recent native build schedule their own local reading reminders.
@@ -54,18 +56,22 @@ export function buildReflectionReminderPayload(reading: ReadingLike | null): Pus
 }
 
 /** Evening catch-up reminder, only sent when today's reading isn't marked done. */
-export function buildEveningReminderPayload(reading: ReadingLike | null): PushPayload {
+export function buildEveningReminderPayload(reading: ReadingLike | null, currentStreak: number = 0): PushPayload {
+    const streakPrefix = currentStreak > 0 ? `Don't lose your ${currentStreak}-day streak! ` : '';
     if (reading && Array.isArray(reading.readings) && reading.readings.length > 0) {
         const summary = readingSummary(reading);
         return {
             title: READING_REMINDER_TITLE,
             body: summary
-                ? `Still time for today's Bible in a Year reading (Day ${reading.day}): ${summary}.`
-                : `Still time for today's Bible in a Year reading (Day ${reading.day}).`,
+                ? `${streakPrefix}Still time for today's Bible in a Year reading (Day ${reading.day}): ${summary}.`
+                : `${streakPrefix}Still time for today's Bible in a Year reading (Day ${reading.day}).`,
             url: readingPageUrl(reading.day),
         };
     }
-    return { ...REFLECTION_FALLBACK };
+    return {
+        ...REFLECTION_FALLBACK,
+        body: `${streakPrefix}${REFLECTION_FALLBACK.body}`,
+    };
 }
 
 export async function getReflectionReminderPayload(now: Date = new Date()): Promise<PushPayload> {
@@ -229,7 +235,7 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
     result.day = day;
 
     const morningPayload = buildReflectionReminderPayload(reading);
-    const eveningPayload = buildEveningReminderPayload(reading);
+    const defaultEveningPayload = buildEveningReminderPayload(reading);
 
     // Logged-in users who have at least one push subscription
     const users = await pool.query(
@@ -268,6 +274,16 @@ export const runHourlyReadingReminderJob = async (now: Date = new Date()): Promi
             }
             if (eveningDue) {
                 if (await claimDispatch(u.user_id, date, 'evening')) {
+                    let eveningPayload = defaultEveningPayload;
+                    try {
+                        const completions = await getUserCompletions(u.user_id);
+                        const streak = computeReadingStreaks(completions, { now, timeZone: PLAN_TIME_ZONE });
+                        if (streak.currentStreak > 0) {
+                            eveningPayload = buildEveningReminderPayload(reading, streak.currentStreak);
+                        }
+                    } catch (streakErr) {
+                        console.warn(`[ReadingReminder] Could not compute streak for user ${u.user_id}; using standard evening text.`, streakErr);
+                    }
                     if (await deliver(u.user_id, date, 'evening', () => sendPushToSubscriptionRows(targets, eveningPayload))) {
                         result.eveningSent++;
                     }
