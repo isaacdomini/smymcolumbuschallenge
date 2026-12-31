@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 interface ReadingProgressCircleProps {
   /** Container wrapping the reading passages (measured for 0-100% progress). */
@@ -11,6 +11,8 @@ interface ReadingProgressCircleProps {
   completed: boolean;
   /** Monotonic counter incremented when a day transitions to completed (triggers the burst). */
   celebrationKey: number;
+  /** Plan day number that triggered the latest celebration. */
+  celebrationDay: number | null;
   /** Whether floating audio controls are mounted. */
   audioBarVisible: boolean;
   /** Whether floating audio controls are collapsed to the recall pill. */
@@ -54,6 +56,7 @@ const ReadingProgressCircle: React.FC<ReadingProgressCircleProps> = ({
   day,
   completed,
   celebrationKey,
+  celebrationDay,
   audioBarVisible,
   audioBarDismissed,
   contentKey,
@@ -140,9 +143,18 @@ const ReadingProgressCircle: React.FC<ReadingProgressCircleProps> = ({
     };
   }, [contentRef, scrollAnchorRef, contentKey]);
 
-  // Trigger celebratory burst when a reading transitions to completed (skipped under reduced motion).
+  const lastCelebrationKeyRef = useRef(celebrationKey);
+
+  // Stop any in-progress burst when switching to a different reading day.
   useEffect(() => {
-    if (celebrationKey === 0) return;
+    setBursting(false);
+  }, [day]);
+
+  // Trigger celebratory burst only for the day that completed and is currently displayed.
+  useEffect(() => {
+    if (celebrationKey === 0 || celebrationKey === lastCelebrationKeyRef.current) return;
+    lastCelebrationKeyRef.current = celebrationKey;
+    if (celebrationDay !== day) return;
     if (prefersReducedMotion()) {
       setBursting(false);
       return;
@@ -150,7 +162,7 @@ const ReadingProgressCircle: React.FC<ReadingProgressCircleProps> = ({
     setBursting(true);
     const timer = window.setTimeout(() => setBursting(false), 950);
     return () => window.clearTimeout(timer);
-  }, [celebrationKey]);
+  }, [celebrationKey, celebrationDay, day]);
 
   const effectiveProgress = completed ? 1 : progress;
   const pct = Math.round(effectiveProgress * 100);
