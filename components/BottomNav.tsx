@@ -72,7 +72,7 @@ const MoreIcon: React.FC<{ active: boolean }> = ({ active }) => (
 
 const BottomNav: React.FC<BottomNavProps> = ({ locationPath, navigate }) => {
   const pathname = locationPath.split(/[?#]/)[0] || '/';
-  const isReadings = isPathMatch(pathname, '/bible-in-a-year');
+  const isReadings = pathname === '/' || isPathMatch(pathname, '/bible-in-a-year');
   const isMore = MORE_PREFIXES.some((prefix) => isPathMatch(pathname, prefix));
   const isChallenges = !isReadings && !isMore;
 
@@ -80,14 +80,14 @@ const BottomNav: React.FC<BottomNavProps> = ({ locationPath, navigate }) => {
     {
       id: 'readings',
       label: 'Readings',
-      path: '/bible-in-a-year',
+      path: '/',
       active: isReadings,
       icon: <ReadingsIcon active={isReadings} />,
     },
     {
       id: 'challenges',
       label: 'Challenges',
-      path: '/',
+      path: '/challenges',
       active: isChallenges,
       icon: <ChallengesIcon active={isChallenges} />,
     },
