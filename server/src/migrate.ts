@@ -439,44 +439,14 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
     END IF;
   END $$`,
 
-  // Add new unique constraint on (user_id, day_number, cycle_year) BEFORE dropping old primary key
-  `DO $$ BEGIN
+  // Make (user_id, day_number, cycle_year) the primary key (replacing the old
+  // (user_id, day_number) PK on prod and dropping the redundant unique constraint on beta)
+  `DO $$
+  DECLARE
+    old_pk_name text;
+    redundant_uq record;
+  BEGIN
     IF NOT EXISTS (
-      SELECT 1
-      FROM pg_constraint c
-      JOIN pg_class t ON t.oid = c.conrelid
-      JOIN pg_namespace n ON n.oid = t.relnamespace
-      WHERE n.nspname = current_schema()
-        AND t.relname = 'bible_reading_completions'
-        AND c.contype IN ('u', 'p')
-        AND (
-          SELECT array_agg(a.attname::text ORDER BY k.ord)
-          FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
-          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
-        ) = ARRAY['user_id', 'day_number', 'cycle_year']
-    ) THEN
-      ALTER TABLE bible_reading_completions
-        ADD CONSTRAINT bible_reading_completions_user_day_cycle_key
-        UNIQUE (user_id, day_number, cycle_year);
-    END IF;
-  END $$`,
-
-  // Drop old (user_id, day_number) primary key only after the new unique constraint exists
-  `DO $$ BEGIN
-    IF EXISTS (
-      SELECT 1
-      FROM pg_constraint c
-      JOIN pg_class t ON t.oid = c.conrelid
-      JOIN pg_namespace n ON n.oid = t.relnamespace
-      WHERE n.nspname = current_schema()
-        AND t.relname = 'bible_reading_completions'
-        AND c.contype IN ('u', 'p')
-        AND (
-          SELECT array_agg(a.attname::text ORDER BY k.ord)
-          FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
-          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
-        ) = ARRAY['user_id', 'day_number', 'cycle_year']
-    ) AND EXISTS (
       SELECT 1
       FROM pg_constraint c
       JOIN pg_class t ON t.oid = c.conrelid
@@ -488,24 +458,61 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
           SELECT array_agg(a.attname::text ORDER BY k.ord)
           FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
           JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
-        ) = ARRAY['user_id', 'day_number']
+        ) = ARRAY['user_id', 'day_number', 'cycle_year']
     ) THEN
-      EXECUTE (
-        SELECT format('ALTER TABLE %I.%I DROP CONSTRAINT %I', n.nspname, t.relname, c.conname)
-        FROM pg_constraint c
-        JOIN pg_class t ON t.oid = c.conrelid
-        JOIN pg_namespace n ON n.oid = t.relnamespace
-        WHERE n.nspname = current_schema()
-          AND t.relname = 'bible_reading_completions'
-          AND c.contype = 'p'
-          AND (
-            SELECT array_agg(a.attname::text ORDER BY k.ord)
-            FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
-            JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
-          ) = ARRAY['user_id', 'day_number']
-        LIMIT 1
+      SELECT c.conname INTO old_pk_name
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = current_schema()
+        AND t.relname = 'bible_reading_completions'
+        AND c.contype = 'p'
+        AND (
+          SELECT array_agg(a.attname::text ORDER BY k.ord)
+          FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+        ) = ARRAY['user_id', 'day_number']
+      LIMIT 1;
+
+      IF old_pk_name IS NOT NULL THEN
+        EXECUTE format(
+          'ALTER TABLE %I.%I DROP CONSTRAINT %I',
+          current_schema(),
+          'bible_reading_completions',
+          old_pk_name
+        );
+      END IF;
+
+      EXECUTE format(
+        'ALTER TABLE %I.%I ADD CONSTRAINT %I PRIMARY KEY (user_id, day_number, cycle_year)',
+        current_schema(),
+        'bible_reading_completions',
+        'bible_reading_completions_pkey'
       );
     END IF;
+
+    -- Now that the PK covers (user_id, day_number, cycle_year), drop any redundant UNIQUE constraint on it
+    FOR redundant_uq IN
+      SELECT c.conname
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = current_schema()
+        AND t.relname = 'bible_reading_completions'
+        AND c.contype = 'u'
+        AND (
+          SELECT array_agg(a.attname::text ORDER BY k.ord)
+          FROM unnest(c.conkey) WITH ORDINALITY AS k(attnum, ord)
+          JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = k.attnum
+        ) = ARRAY['user_id', 'day_number', 'cycle_year']
+    LOOP
+      EXECUTE format(
+        'ALTER TABLE %I.%I DROP CONSTRAINT %I',
+        current_schema(),
+        'bible_reading_completions',
+        redundant_uq.conname
+      );
+    END LOOP;
   END $$`
 ];
 
