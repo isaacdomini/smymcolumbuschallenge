@@ -1076,7 +1076,23 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                 }`}
                 aria-label={`${currentStreak} day reading streak`}
               >
-                <span aria-hidden="true">🔥</span>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="15"
+                  height="15"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  className={`shrink-0 ${
+                    currentStreak > 0
+                      ? streakActiveToday
+                        ? 'text-orange-400'
+                        : 'text-yellow-300'
+                      : 'text-gray-400'
+                  }`}
+                  aria-hidden="true"
+                >
+                  <path d="M13.5 2.1c.3-.3.8-.1.8.3.2 2.2 1.2 3.8 2.8 5.4 1.7 1.7 2.9 3.6 2.9 6.2 0 4.4-3.6 8-8 8s-8-3.6-8-8c0-2.1.8-4.1 2.2-5.6.3-.3.8-.1.9.3.1.9.4 1.6.9 2.2-.1-2.9 1.5-5.8 5.5-8.8Zm-1.4 11.4c-.9.8-1.6 1.8-1.6 3 0 1.4 1.1 2.5 2.5 2.5 1.3 0 2.4-1.1 2.4-2.5 0-1.1-.6-2-1.5-2.8-.5-.4-1.3-.5-1.8-.2Z" />
+                </svg>
                 <span>{currentStreak} day streak</span>
               </span>
               <span className="selah-chip inline-flex items-center gap-1.5 rounded-full border border-gray-600 bg-gray-900/60 px-3 py-1 text-xs font-semibold text-gray-300">
