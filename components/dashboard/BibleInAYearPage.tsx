@@ -12,6 +12,7 @@ import ReadingCalendar from './ReadingCalendar';
 import { getStoredLocalRemindersFlag, refreshLocalReadingReminders, subscribeLocalReminderOwnership } from '../../services/localReadingReminders';
 import FloatingAudioControls from './FloatingAudioControls';
 import NativeAudioControls from './NativeAudioControls';
+import ReadingProgressCircle from './ReadingProgressCircle';
 import {
   getNativeAudioPosition, isNativeBackgroundAudioAvailable, loadNativeAudio, pauseNativeAudio,
   playNativeAudio, releaseNativeAudio, seekNativeAudio, setNativeAudioEvents,
@@ -72,6 +73,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const [streakActiveToday, setStreakActiveToday] = useState(false);
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFS);
   const [savingDay, setSavingDay] = useState<number | null>(null);
+  const [celebrationKey, setCelebrationKey] = useState(0);
   const [prefsStatus, setPrefsStatus] = useState<string | null>(null);
   const [showGrid, setShowGrid] = useState(false);
   const [authOpen, setAuthOpen] = useState(false);
@@ -227,6 +229,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         if (json && typeof json.currentStreak === 'number') setCurrentStreak(json.currentStreak);
         if (json && typeof json.longestStreak === 'number') setLongestStreak(json.longestStreak);
         if (json && typeof json.streakActiveToday === 'boolean') setStreakActiveToday(json.streakActiveToday);
+        setCelebrationKey(k => k + 1);
         refreshLocalReadingReminders().catch(() => { });
       }
     } catch (e) {
@@ -270,6 +273,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         if (json && typeof json.currentStreak === 'number') setCurrentStreak(json.currentStreak);
         if (json && typeof json.longestStreak === 'number') setLongestStreak(json.longestStreak);
         if (json && typeof json.streakActiveToday === 'boolean') setStreakActiveToday(json.streakActiveToday);
+        if (completed) setCelebrationKey(k => k + 1);
         // Marking today done cancels its remaining local reminders (and unmarking restores them).
         refreshLocalReadingReminders().catch(() => { });
       }
@@ -1155,6 +1159,23 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       )}
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
+
+      {data && !error && data.readings.length > 0 && (
+        <ReadingProgressCircle
+          contentRef={readingContentRef}
+          scrollAnchorRef={readingTopRef}
+          day={data.day}
+          completed={currentDayDone}
+          celebrationKey={celebrationKey}
+          audioBarVisible={showFloatingAudio}
+          audioBarDismissed={isFloatingDismissed}
+          contentKey={`${data.day}-${lang}-${readingCount}`}
+          onScrollToTop={() => {
+            const reduced = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+            readingTopRef.current?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' });
+          }}
+        />
+      )}
 
       {showFloatingAudio && data && (
         <FloatingAudioControls
