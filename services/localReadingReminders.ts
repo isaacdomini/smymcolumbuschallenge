@@ -3,6 +3,7 @@ import { LocalNotifications } from '@capacitor/local-notifications';
 import { apiFetch } from './api';
 import { storage } from '../utils/storage';
 import { getDeviceId, getPushAuthHeaders, enqueueDeviceWrite, getPushSessionEpoch } from '../hooks/pushDevice';
+import { dismissStreakCountdown, syncStreakCountdown } from './streakCountdown';
 import { withDeviceTimeZone } from '../components/dashboard/bibleReadingShared';
 import {
   READING_REMINDER_TYPE,
@@ -140,6 +141,26 @@ async function loadInputs(): Promise<ScheduleInputs> {
     currentStreak: typeof json.currentStreak === 'number' ? json.currentStreak : 0,
     streakActiveToday: json.streakActiveToday === true,
   };
+}
+
+/** Keep the native countdown aligned with this session, and clear it if logout won the race. */
+async function syncCountdownForSession(session: Session, inputs: ScheduleInputs, now: Date): Promise<void> {
+  const todayDay = planDayForLocalDate(localDateStr(now));
+  if (inputs.loggedIn) {
+    await syncStreakCountdown({
+      streak: inputs.currentStreak,
+      dayNumber: todayDay,
+      readingRemindersEnabled: inputs.enabled,
+      eveningReminderHour: inputs.eveningHour,
+      todayCompleted: inputs.streakActiveToday || inputs.completedDays.has(todayDay),
+      now,
+    });
+  } else {
+    await dismissStreakCountdown();
+  }
+  if (!(await isSameSession(session))) {
+    await dismissStreakCountdown();
+  }
 }
 
 /**
@@ -301,6 +322,17 @@ async function rebuild(): Promise<void> {
     if (perm.display !== 'granted') {
       // Don't prompt here; the existing push permission flow asks on launch.
       if (!(await isSameSession(session))) return;
+      // Android's countdown is a notification, so it goes away with notification permission.
+      // iOS Live Activities do not need that permission and must stay in sync.
+      if (Capacitor.getPlatform() === 'ios') {
+        try {
+          await syncCountdownForSession(session, await loadInputs(), new Date());
+        } catch (err) {
+          console.error('Failed to sync streak countdown:', err);
+        }
+      } else {
+        await dismissStreakCountdown();
+      }
       try {
         await cancelScheduledReminders();
       } catch (err) {
@@ -328,6 +360,7 @@ async function rebuild(): Promise<void> {
       try { await cancelScheduledReminders(); } catch { }
       return;
     }
+    await syncCountdownForSession(session, inputs, now);
     handles = true;
     until = scheduleCoverageEnd(now).toISOString();
   } catch (err) {

@@ -27,7 +27,7 @@ const Modal: React.FC<ModalProps> = ({ onClose, children, title }) => {
   if (!mounted) return null;
 
   return createPortal(
-    <div className="relative z-[9999]" aria-labelledby="modal-title" role="dialog" aria-modal="true">
+    <div className="relative z-9999" aria-labelledby="modal-title" role="dialog" aria-modal="true">
       {/* Background backdrop */}
       <div 
         className="fixed inset-0 bg-black/75 backdrop-blur-sm transition-opacity animate-fade-in" 

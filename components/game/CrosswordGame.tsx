@@ -5,6 +5,7 @@ import { useAuth } from '../../hooks/useAuth';
 import { submitGame, getGameState, saveGameState, clearGameState } from '../../services/api';
 import { DarkModeCrossword } from './DarkModeCrossword';
 import GameInstructionsModal from './GameInstructionsModal';
+import Modal from '../ui/Modal';
 
 interface CrosswordGameProps {
     gameId: string;
@@ -112,20 +113,10 @@ const CrosswordGame: React.FC<CrosswordGameProps> = ({ gameId, gameData, submiss
     }, [userGrid, startTime, isReadOnly, isSubmitted, user, gameId, isPreview]);
 
     const [isSubmitting, setIsSubmitting] = useState(false);
+    const [showEmptyConfirm, setShowEmptyConfirm] = useState(false);
 
-    const handleSubmit = useCallback(async () => {
+    const performSubmit = useCallback(async () => {
         if (!user || isReadOnly || isSubmitted || startTime === null || isSubmitting) return;
-
-        if (isSample || isPreview) {
-            setIsSubmitted(true);
-            setTimeout(onComplete, 2000);
-            return;
-        }
-
-        const isGridEmpty = userGrid.every(row => row.every(cell => !cell));
-        if (isGridEmpty && !window.confirm("Your crossword is empty. Are you sure you want to submit?")) {
-            return;
-        }
 
         setIsSubmitting(true);
         try {
@@ -163,7 +154,25 @@ const CrosswordGame: React.FC<CrosswordGameProps> = ({ gameId, gameData, submiss
         } finally {
             setIsSubmitting(false);
         }
-    }, [user, isReadOnly, isSubmitted, startTime, gameData.rows, gameData.cols, userGrid, solutionGrid, gameId, onComplete, isSample, isPreview, isSubmitting]);
+    }, [user, isReadOnly, isSubmitted, startTime, userGrid, activeData, gameId, onComplete, isSubmitting]);
+
+    const handleSubmit = useCallback(() => {
+        if (!user || isReadOnly || isSubmitted || startTime === null || isSubmitting) return;
+
+        if (isSample || isPreview) {
+            setIsSubmitted(true);
+            setTimeout(onComplete, 2000);
+            return;
+        }
+
+        const isGridEmpty = userGrid.every(row => row.every(cell => !cell));
+        if (isGridEmpty) {
+            setShowEmptyConfirm(true);
+            return;
+        }
+
+        performSubmit();
+    }, [user, isReadOnly, isSubmitted, startTime, isSubmitting, isSample, isPreview, onComplete, userGrid, performSubmit]);
 
     const handleCellChange = useCallback((row: number, col: number, char: string | null) => {
         if (isSubmitted) return;
@@ -278,6 +287,33 @@ const CrosswordGame: React.FC<CrosswordGameProps> = ({ gameId, gameData, submiss
                     </div>
                 )}
             </div>
+
+            {showEmptyConfirm && (
+                <Modal title="Submit Empty Crossword?" onClose={() => setShowEmptyConfirm(false)}>
+                    <p className="text-gray-200 mb-6">
+                        Your crossword is empty. Are you sure you want to submit it?
+                    </p>
+                    <div className="flex justify-end gap-3">
+                        <button
+                            type="button"
+                            onClick={() => setShowEmptyConfirm(false)}
+                            className="selah-btn-secondary px-4 py-2 rounded-lg border border-gray-600 bg-gray-800 text-gray-200 hover:bg-gray-700 font-semibold"
+                        >
+                            Keep Playing
+                        </button>
+                        <button
+                            type="button"
+                            onClick={() => {
+                                setShowEmptyConfirm(false);
+                                performSubmit();
+                            }}
+                            className="selah-btn-primary px-4 py-2 rounded-lg bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold"
+                        >
+                            Submit Anyway
+                        </button>
+                    </div>
+                </Modal>
+            )}
         </div>
     );
 };

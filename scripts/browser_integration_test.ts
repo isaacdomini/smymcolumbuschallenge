@@ -1,6 +1,6 @@
 import puppeteer from 'puppeteer';
 import { Pool } from 'pg';
-import { v4 as uuidv4 } from 'uuid';
+import crypto from 'crypto';
 import dotenv from 'dotenv';
 
 dotenv.config();
@@ -32,7 +32,7 @@ async function runBrowserTests() {
     });
     page = await browser.newPage();
     page.on('console', msg => console.log('PAGE LOG:', msg.text()));
-    page.on('pageerror', err => console.log('PAGE ERROR:', err.toString()));
+    page.on('pageerror', err => console.log('PAGE ERROR:', err instanceof Error ? err.toString() : String(err)));
     page.on('requestfailed', request => {
       console.log(`PAGE LOG: Request failed: ${request.url()} - ${request.failure()?.errorText}`);
     });
@@ -50,7 +50,7 @@ async function runBrowserTests() {
 
     // 1. User Registration
     console.log('\n--- 1. User Registration ---');
-    const userEmail = `browser-user-${uuidv4()}@test.com`;
+    const userEmail = `browser-user-${crypto.randomUUID()}@test.com`;
     const userPass = 'password123';
 
     console.log(`Registering User: ${userEmail}`);
@@ -123,11 +123,11 @@ async function runBrowserTests() {
 
     // 2. Admin Setup (Backend)
     console.log('\n--- 2. Admin Setup (Backend) ---');
-    const challengeId = `browser-challenge-${uuidv4()}`;
+    const challengeId = `browser-challenge-${crypto.randomUUID()}`;
     await pool.query("INSERT INTO challenges (id, name, start_date, end_date) VALUES ($1, 'Browser Test Challenge', NOW(), NOW() + INTERVAL '1 day')", [challengeId]);
 
     // Create Wordle
-    const wordleId = `browser-wordle-${uuidv4()}`;
+    const wordleId = `browser-wordle-${crypto.randomUUID()}`;
     const wordleData = { solutions: ['APPLE', 'BERRY', 'PEACH'], wordLength: 5 };
     await pool.query("INSERT INTO games (id, challenge_id, date, type, data) VALUES ($1, $2, NOW(), 'wordle', $3)", [wordleId, challengeId, JSON.stringify(wordleData)]);
     console.log(`Created Wordle Game: ${wordleId}`);
@@ -170,7 +170,7 @@ async function runBrowserTests() {
 
     // --- 4. Gameplay (Connections) ---
     console.log('\n--- 4. Gameplay (Connections) ---');
-    const connectionsId = `browser-connections-${uuidv4()}`;
+    const connectionsId = `browser-connections-${crypto.randomUUID()}`;
     const connectionsData = {
       categories: [
         { name: 'FRUITS', words: ['APPLE', 'BANANA', 'CHERRY', 'DATE'] },
@@ -221,7 +221,7 @@ async function runBrowserTests() {
 
     // --- 5. Gameplay (Match The Word) ---
     console.log('\n--- 5. Gameplay (Match The Word) ---');
-    const matchId = `browser-match-${uuidv4()}`;
+    const matchId = `browser-match-${crypto.randomUUID()}`;
     const matchData = {
       pairs: [
         { word: 'David', match: 'King' },
@@ -294,7 +294,7 @@ async function runBrowserTests() {
 
     // --- 6. Gameplay (Verse Scramble) ---
     console.log('\n--- 6. Gameplay (Verse Scramble) ---');
-    const verseId = `browser-verse-${uuidv4()}`;
+    const verseId = `browser-verse-${crypto.randomUUID()}`;
     const verseData = { verses: [{ verse: "JESUS WEPT", reference: "John 11:35" }] };
     await pool.query("INSERT INTO games (id, challenge_id, date, type, data) VALUES ($1, $2, NOW(), 'verse_scramble', $3)", [verseId, challengeId, JSON.stringify(verseData)]);
     console.log(`Created Verse Scramble Game: ${verseId}`);
@@ -342,7 +342,7 @@ async function runBrowserTests() {
 
     // --- 7. Gameplay (Who Am I) ---
     console.log('\n--- 7. Gameplay (Who Am I) ---');
-    const whoAmIId = `browser-whoami-${uuidv4()}`;
+    const whoAmIId = `browser-whoami-${crypto.randomUUID()}`;
     const whoAmIData = { solutions: [{ answer: "DAVID", hint: "King" }] };
     await pool.query("INSERT INTO games (id, challenge_id, date, type, data) VALUES ($1, $2, NOW(), 'who_am_i', $3)", [whoAmIId, challengeId, JSON.stringify(whoAmIData)]);
     console.log(`Created Who Am I Game: ${whoAmIId}`);
@@ -381,7 +381,7 @@ async function runBrowserTests() {
 
     // --- 8. Gameplay (Word Search) ---
     console.log('\n--- 8. Gameplay (Word Search) ---');
-    const wordSearchId = `browser-wordsearch-${uuidv4()}`;
+    const wordSearchId = `browser-wordsearch-${crypto.randomUUID()}`;
     const wordSearchGrid = [
       ['A', 'B', 'C', 'D'],
       ['E', 'F', 'G', 'H'],

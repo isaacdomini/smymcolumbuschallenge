@@ -91,11 +91,11 @@ const MatchTheWordGame: React.FC<MatchTheWordGameProps> = ({ gameId, gameData, s
           setMistakes(savedState.mistakes || 0);
           setGameState(savedState.gameState || 'playing');
 
-          const loadedLines = savedFoundPairs.map((word, i) => {
+          const loadedLines = savedFoundPairs.map((word: string, i: number) => {
             const pair = gameData.pairs.find(p => p.word === word);
             return { from: word, to: pair!.match, color: COLORS[i % COLORS.length] };
           });
-          const loadedColors = savedFoundPairs.reduce((acc, word, i) => ({ ...acc, [word]: COLORS[i % COLORS.length] }), {});
+          const loadedColors = savedFoundPairs.reduce((acc: Record<string, string>, word: string, i: number) => ({ ...acc, [word]: COLORS[i % COLORS.length] }), {});
           setLines(loadedLines);
           setPairColors(loadedColors);
 

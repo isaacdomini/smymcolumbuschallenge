@@ -97,7 +97,7 @@ const PasskeyPromptModal: React.FC<PasskeyPromptModalProps> = ({ onDismiss }) =>
     <div
       ref={dialogRef}
       tabIndex={-1}
-      className="fixed inset-0 z-[10000] flex items-end sm:items-center justify-center p-4"
+      className="fixed inset-0 z-10000 flex items-end sm:items-center justify-center p-4"
       style={{ background: 'rgba(0,0,0,0.75)', backdropFilter: 'blur(4px)' }}
       role="dialog"
       aria-modal="true"

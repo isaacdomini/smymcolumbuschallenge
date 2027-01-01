@@ -189,7 +189,7 @@ const GroupBrowser: React.FC<GroupBrowserProps> = ({ onBack, navigate }) => {
                     </span>
                   </div>
                 </div>
-                <div className="flex items-center gap-2 ml-3 flex-shrink-0">
+                <div className="flex items-center gap-2 ml-3 shrink-0">
                   <button
                     onClick={() => handleSwitchGroup(group)}
                     className="bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold px-3 py-1.5 rounded transition-colors"
@@ -253,7 +253,7 @@ const GroupBrowser: React.FC<GroupBrowserProps> = ({ onBack, navigate }) => {
                     {group.memberCount} member{group.memberCount !== 1 ? 's' : ''}
                   </div>
                 </div>
-                <div className="flex-shrink-0 ml-3">
+                <div className="shrink-0 ml-3">
                   {group.isMember ? (
                     <span className="text-xs text-green-400 font-bold px-3 py-1.5 bg-green-600/20 rounded border border-green-600/50">
                       ✓ Joined

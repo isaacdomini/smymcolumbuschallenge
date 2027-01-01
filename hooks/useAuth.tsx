@@ -3,6 +3,7 @@ import { User } from '@/types';
 import * as api from '@/services/api';
 import { storage } from '@/utils/storage';
 import { detachPushDevice, trackLogoutCleanup, waitForLogoutCleanup, bumpPushSessionEpoch } from './pushDevice';
+import { dismissStreakCountdown } from '../services/streakCountdown';
 import { jwtDecode } from "jwt-decode";
 import {
   startRegistration,
@@ -126,6 +127,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
 
       console.log("Forced logout event received, clearing session.");
       bumpPushSessionEpoch();
+      dismissStreakCountdown().catch(() => { });
       await trackLogoutCleanup((async () => {
         await detachPushDevice();
 
@@ -197,6 +199,7 @@ export const AuthProvider: React.FC<{ children: ReactNode }> = ({ children }) =>
   const logout = useCallback(async () => {
     api.logout();
     bumpPushSessionEpoch();
+    dismissStreakCountdown().catch(() => { });
     const tokenAtLogout = await storage.get('token');
     await trackLogoutCleanup((async () => {
       await detachPushDevice();

@@ -11,7 +11,7 @@ interface WhoAmIGameProps {
   onComplete: () => void;
 }
 
-const SAMPLE_DATA: WhoAmIData = {
+const SAMPLE_DATA: WhoAmIData & { answer: string } = {
   answer: "THE HOLY BIBLE",
   hint: "Read it every day"
 };
@@ -267,7 +267,7 @@ const WhoAmIGame: React.FC<WhoAmIGameProps> = ({ gameId, gameData, submission, o
             if (len > 11) {
               boxClass = "w-5 h-8 sm:w-6 sm:h-10"; // Very compact for long words
               textClass = "text-base sm:text-lg";
-              gapClass = "gap-[1px] sm:gap-0.5";
+              gapClass = "gap-px sm:gap-0.5";
             } else if (len > 8) {
               boxClass = "w-6 h-10";
               textClass = "text-xl";

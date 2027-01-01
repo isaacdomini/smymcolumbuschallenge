@@ -69,7 +69,7 @@ const ResetPassword: React.FC = () => {
             <h2 className="text-2xl font-bold text-yellow-400 mb-6 text-center">Reset Your Password</h2>
             
             {error && (
-                <div className="mb-4 p-4 bg-red-950/50 border border-red-900/50 rounded-lg text-red-400 text-sm animate-shake break-words">
+                <div className="mb-4 p-4 bg-red-950/50 border border-red-900/50 rounded-lg text-red-400 text-sm animate-shake wrap-break-word">
                     {error}
                 </div>
             )}

@@ -1,6 +1,62 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
+/* Tailwind v4 utilities live in @layer, so unlayered Ionic CSS would override
+   button padding and radius. Keep Ionic above preflight and below utilities. */
+@layer theme, base, ionic, components, utilities;
+
+@import "@ionic/react/css/core.css" layer(ionic);
+@import "@ionic/react/css/normalize.css" layer(ionic);
+@import "@ionic/react/css/structure.css" layer(ionic);
+@import "@ionic/react/css/typography.css" layer(ionic);
+@import "@ionic/react/css/padding.css" layer(ionic);
+@import "@ionic/react/css/palettes/dark.class.css" layer(ionic);
+
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+@theme {
+  /* Warm charcoal / slate surfaces built around the Selah logo charcoal (#2B343D) */
+  --color-gray-50: #FBF8F2;
+  --color-gray-100: #F6F1E8;
+  --color-gray-200: #E8E1D5;
+  --color-gray-300: #D4CCC0;
+  --color-gray-400: #B3ABA0;
+  --color-gray-500: #8C857B;
+  --color-gray-600: #646C74;
+  --color-gray-700: #3E4852;
+  --color-gray-800: #2B343D;
+  --color-gray-900: #20272E;
+  --color-gray-950: #171C21;
+
+  --color-zinc-50: #FBF8F2;
+  --color-zinc-100: #F6F1E8;
+  --color-zinc-200: #E7E0D4;
+  --color-zinc-300: #D3CBC0;
+  --color-zinc-400: #B1A99E;
+  --color-zinc-500: #8A837A;
+  --color-zinc-600: #5F676F;
+  --color-zinc-700: #3C4650;
+  --color-zinc-800: #2C353E;
+  --color-zinc-900: #21282F;
+  --color-zinc-950: #171C21;
+
+  /* Warm amber / gold accents built around the logo amber (#D88424). */
+  --color-yellow-50: #FDF6EC;
+  --color-yellow-100: #FBEBD3;
+  --color-yellow-200: #F6D7A8;
+  --color-yellow-300: #F2C27A;
+  --color-yellow-400: #F0B35E;
+  --color-yellow-500: #E9A24A;
+  --color-yellow-600: #D88424;
+  --color-yellow-700: #B86A1C;
+  --color-yellow-800: #8F5116;
+  --color-yellow-900: #6E3E12;
+  --color-yellow-950: #3F230A;
+
+  --color-selah-ivory: #FFFCF5;
+  --color-selah-terracotta: #D2592E;
+  --color-selah-amber: #D88424;
+  --color-selah-charcoal: #2B343D;
+}
 
 html, body, #root {
     @apply h-full;
@@ -12,50 +68,47 @@ body {
     @apply bg-gray-900 text-gray-100;
 }
 
-@layer utilities {
-    .animate-fade-in {
-        animation: fadeIn 0.3s ease-in-out;
-    }
+@utility animate-fade-in {
+    animation: fadeIn 0.3s ease-in-out;
+}
 
-    @keyframes fadeIn {
-        from { opacity: 0; transform: scale(0.95); }
-        to { opacity: 1; transform: scale(1); }
-    }
+@keyframes fadeIn {
+    from { opacity: 0; transform: scale(0.95); }
+    to { opacity: 1; transform: scale(1); }
+}
 
-    /* Connections animations */
-    .animate-shake {
-        animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
-    }
+/* Connections animations */
+@utility animate-shake {
+    animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+}
 
-    @keyframes shake {
-        10%, 90% { transform: translate3d(-1px, 0, 0); }
-        20%, 80% { transform: translate3d(2px, 0, 0); }
-        30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
-        40%, 60% { transform: translate3d(4px, 0, 0); }
-    }
+@keyframes shake {
+    10%, 90% { transform: translate3d(-1px, 0, 0); }
+    20%, 80% { transform: translate3d(2px, 0, 0); }
+    30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+    40%, 60% { transform: translate3d(4px, 0, 0); }
+}
 
-    .animate-bounce-in {
-        animation: bounceIn 0.6s ease-out both;
-    }
+@utility animate-bounce-in {
+    animation: bounceIn 0.6s ease-out both;
+}
 
-    @keyframes bounceIn {
-        0% { opacity: 0; transform: scale(0.8) translateY(20px); }
-        60% { opacity: 1; transform: scale(1.05) translateY(-5px); }
-        100% { transform: scale(1) translateY(0); }
-    }
+@keyframes bounceIn {
+    0% { opacity: 0; transform: scale(0.8) translateY(20px); }
+    60% { opacity: 1; transform: scale(1.05) translateY(-5px); }
+    100% { transform: scale(1) translateY(0); }
+}
 
-
-    /* Add safe area padding utilities */
-    .pt-safe-top {
-        padding-top: env(safe-area-inset-top);
-    }
-    .pb-safe-bottom {
-        padding-bottom: env(safe-area-inset-bottom);
-    }
-    .pl-safe-left {
-        padding-left: env(safe-area-inset-left);
-    }
-    .pr-safe-right {
-        padding-right: env(safe-area-inset-right);
-    }
+/* Add safe area padding utilities */
+@utility pt-safe-top {
+    padding-top: env(safe-area-inset-top);
+}
+@utility pb-safe-bottom {
+    padding-bottom: env(safe-area-inset-bottom);
+}
+@utility pl-safe-left {
+    padding-left: env(safe-area-inset-left);
+}
+@utility pr-safe-right {
+    padding-right: env(safe-area-inset-right);
 }

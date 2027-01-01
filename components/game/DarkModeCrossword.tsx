@@ -443,7 +443,7 @@ export const DarkModeCrossword: React.FC<DarkModeCrosswordProps> = ({
               <button onClick={() => moveToNextClue(-1)} className="p-3 text-zinc-400 hover:text-white active:bg-zinc-700 rounded">
                 <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="15 18 9 12 15 6"></polyline></svg>
               </button>
-              <p className="text-sm font-medium text-white text-center px-2 flex-1 break-words leading-tight">
+              <p className="text-sm font-medium text-white text-center px-2 flex-1 wrap-break-word leading-tight">
                 <span className="font-bold text-yellow-400 mr-2 whitespace-nowrap">
                   {activeClueInfo.number} {direction === 'across' ? 'across' : 'down'}
                 </span>

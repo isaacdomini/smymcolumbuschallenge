@@ -32,7 +32,7 @@ const GroupSelector: React.FC<GroupSelectorProps> = ({ navigate }) => {
         className="selah-btn-secondary flex items-center gap-1 min-[420px]:gap-1.5 sm:gap-2 bg-gray-800 hover:bg-gray-700 text-white h-8 px-2 sm:h-auto sm:px-3 sm:py-2 rounded-lg transition-colors border border-gray-700"
       >
         {/* Group icon */}
-        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-yellow-400 flex-shrink-0">
+        <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="text-yellow-400 shrink-0">
           <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
           <circle cx="9" cy="7" r="4" />
           <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
@@ -51,7 +51,7 @@ const GroupSelector: React.FC<GroupSelectorProps> = ({ navigate }) => {
           strokeWidth="2"
           strokeLinecap="round"
           strokeLinejoin="round"
-          className={`transform transition-transform flex-shrink-0 ${isOpen ? 'rotate-180' : ''}`}
+          className={`transform transition-transform shrink-0 ${isOpen ? 'rotate-180' : ''}`}
         >
           <polyline points="6 9 12 15 18 9"></polyline>
         </svg>
@@ -86,7 +86,7 @@ const GroupSelector: React.FC<GroupSelectorProps> = ({ navigate }) => {
                     strokeWidth="2"
                     strokeLinecap="round"
                     strokeLinejoin="round"
-                    className="text-yellow-500 flex-shrink-0 ml-2"
+                    className="text-yellow-500 shrink-0 ml-2"
                   >
                     <polyline points="20 6 9 17 4 12"></polyline>
                   </svg>

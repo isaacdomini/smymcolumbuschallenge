@@ -1,4 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { shareContent } from '../../services/share';
+import { copyToClipboard } from '../../services/clipboard';
 
 export const APP_SHARE_URL = 'https://tesarsoft.com/selah';
 const SHARE_TITLE = 'Selah — Daily Bible Challenges';
@@ -18,27 +20,25 @@ const ShareAppButton: React.FC<{ className?: string }> = ({ className = '' }) =>
   };
 
   const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(APP_SHARE_URL);
+    const ok = await copyToClipboard(APP_SHARE_URL);
+    if (ok) {
       showCopied();
-    } catch {
+    } else {
       // Clipboard can be blocked; show the link so it can be copied by hand.
       window.prompt('Copy this link to share Selah:', APP_SHARE_URL);
     }
   };
 
   const handleShare = async () => {
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title: SHARE_TITLE, text: SHARE_TEXT, url: APP_SHARE_URL });
-      } catch (err: any) {
-        // Closing the share sheet rejects with AbortError; that's not an error.
-        if (err?.name === 'AbortError') return;
-        await copyLink();
-      }
-      return;
+    const outcome = await shareContent({
+      title: SHARE_TITLE,
+      text: SHARE_TEXT,
+      url: APP_SHARE_URL,
+      dialogTitle: 'Share Selah',
+    });
+    if (outcome === 'unavailable') {
+      await copyLink();
     }
-    await copyLink();
   };
 
   return (

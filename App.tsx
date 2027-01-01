@@ -49,9 +49,9 @@ import { PushNotifications } from '@capacitor/push-notifications';
 import { refreshLocalReadingReminders, registerLocalReminderTapHandler } from './services/localReadingReminders';
 import { registerNativePushTapHandler } from './hooks/usePushNotifications';
 import { sanitizeInternalPath } from './utils/notificationRoutes';
+import { openExternalUrl } from './services/browser';
 import { Badge } from '@capawesome/capacitor-badge';
-import { IonApp, IonContent, IonRefresher, IonRefresherContent } from '@ionic/react';
-import { RefresherEventDetail } from '@ionic/core';
+import { IonApp, IonContent, IonRefresher, IonRefresherContent, type RefresherEventDetail } from '@ionic/react';
 import { version as APP_VERSION } from './package.json';
 import { isUpdateRequired } from './utils/appVersion';
 
@@ -918,7 +918,7 @@ const MainContent: React.FC = () => {
     };
 
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center bg-gray-900 z-[9999] fixed inset-0">
+      <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center bg-gray-900 z-9999 fixed inset-0">
         <div className="selah-card bg-gray-800 border border-gray-700 p-8 rounded-2xl shadow-2xl max-w-md w-full mx-auto z-50">
           <img src="/icons/selah-mark.png" alt="Selah" width={88} height={88} className="w-[88px] h-[88px] rounded-3xl mx-auto mb-6 shadow-lg" />
           <h2 className="text-3xl font-bold text-white mb-4">Update Required</h2>
@@ -931,7 +931,7 @@ const MainContent: React.FC = () => {
           </div>
           <button
             onClick={() => {
-              window.open(storeUrl, '_system');
+              openExternalUrl(storeUrl).catch(() => { });
             }}
             className="selah-btn-primary w-full bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-4 px-8 rounded-xl text-xl shadow-lg transition-transform transform hover:scale-105"
           >
@@ -944,7 +944,7 @@ const MainContent: React.FC = () => {
 
   if (isBlockedApp) {
     return (
-      <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center bg-gray-900 z-[9999] fixed inset-0">
+      <div className="flex flex-col items-center justify-center min-h-screen p-8 text-center bg-gray-900 z-9999 fixed inset-0">
         <div className="bg-red-900 border-4 border-red-500 p-8 rounded-2xl shadow-2xl max-w-md w-full mx-auto z-50">
           <div className="text-7xl mb-6">⚠️</div>
           <h2 className="text-3xl font-bold text-white mb-6 uppercase tracking-wider">App Deprecated</h2>
@@ -953,7 +953,7 @@ const MainContent: React.FC = () => {
           </p>
           <button
             onClick={() => {
-              window.open('https://play.google.com/store/apps/details?id=com.tesarsoft.smym.christiangames', '_system');
+              openExternalUrl('https://play.google.com/store/apps/details?id=com.tesarsoft.smym.christiangames').catch(() => { });
             }}
             className="w-full bg-white text-red-900 font-bold py-4 px-8 rounded-xl text-xl uppercase tracking-wide shadow-lg mb-4 transition-transform transform hover:scale-105"
           >

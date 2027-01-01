@@ -275,7 +275,7 @@ const NotificationManager: React.FC = () => {
                         <div className="bg-gray-900 rounded-lg p-4 border border-gray-700">
                             <p className="text-xs text-gray-500 uppercase tracking-wider mb-3 font-medium">Preview</p>
                             <div className="flex items-start gap-3">
-                                <div className="w-10 h-10 rounded-xl bg-yellow-500 flex items-center justify-center flex-shrink-0 text-lg">✝</div>
+                                <div className="w-10 h-10 rounded-xl bg-yellow-500 flex items-center justify-center shrink-0 text-lg">✝</div>
                                 <div className="min-w-0">
                                     <p className="text-white text-sm font-semibold leading-tight truncate">
                                         {title || 'Notification Title'}

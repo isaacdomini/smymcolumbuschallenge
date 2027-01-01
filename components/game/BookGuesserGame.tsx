@@ -183,7 +183,7 @@ const BookGuesserGame: React.FC<BookGuesserGameProps> = ({ gameId, gameData, sub
               <button
                 key={idx}
                 onClick={() => handleGuess(opt)}
-                className="bg-gray-700 hover:bg-gray-600 text-white font-medium py-4 px-4 rounded-lg shadow transition-transform transform hover:-translate-y-1 hover:shadow-lg active:scale-95 break-words"
+                className="bg-gray-700 hover:bg-gray-600 text-white font-medium py-4 px-4 rounded-lg shadow transition-transform transform hover:-translate-y-1 hover:shadow-lg active:scale-95 wrap-break-word"
               >
                 {opt}
               </button>

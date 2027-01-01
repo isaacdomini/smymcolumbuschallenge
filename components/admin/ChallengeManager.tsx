@@ -380,7 +380,7 @@ export const ChallengeManager: React.FC<ChallengeManagerProps> = ({ user }) => {
             {/* Preview Modal */}
             {
                 previewGame && (
-                    <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-[60]">
+                    <div className="fixed inset-0 bg-black/80 flex items-center justify-center p-4 z-60">
                         <div className="bg-gray-900 p-6 rounded-xl max-w-4xl w-full border border-gray-700 max-h-[90vh] overflow-y-auto relative">
                             <button
                                 onClick={() => setPreviewGame(null)}

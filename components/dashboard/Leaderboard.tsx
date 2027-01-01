@@ -52,14 +52,14 @@ const Leaderboard: React.FC<LeaderboardProps> = ({ data }) => {
         `}
       >
         <div className="flex items-center min-w-0 flex-1 mr-2">
-          <span className={`font-bold w-8 text-lg ${isCurrentUser ? 'text-blue-400' : getRankColor(rank)} flex-shrink-0`}>
+          <span className={`font-bold w-8 text-lg ${isCurrentUser ? 'text-blue-400' : getRankColor(rank)} shrink-0`}>
             {rank}
           </span>
           <span className={`font-semibold truncate ${isCurrentUser ? 'text-blue-300' : 'text-white'}`}>
             {entry.user.name} {isCurrentUser && '(You)'}
           </span>
         </div>
-        <div className="font-bold text-lg text-yellow-400 flex-shrink-0 whitespace-nowrap">
+        <div className="font-bold text-lg text-yellow-400 shrink-0 whitespace-nowrap">
           {entry.score} pts
         </div>
       </div>

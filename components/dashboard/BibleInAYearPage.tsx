@@ -25,7 +25,12 @@ import BibleReadingAnnouncement from './BibleReadingAnnouncement';
 import ReadingCalendar from './ReadingCalendar';
 import ReadingDisplayControls from './ReadingDisplayControls';
 import VerseActionBar from './VerseActionBar';
-import { getStoredLocalRemindersFlag, refreshLocalReadingReminders, subscribeLocalReminderOwnership } from '../../services/localReadingReminders';
+import {
+  getStoredLocalRemindersFlag, planDayForLocalDate, refreshLocalReadingReminders, subscribeLocalReminderOwnership,
+} from '../../services/localReadingReminders';
+import { dismissStreakCountdown, syncStreakCountdown } from '../../services/streakCountdown';
+import { shareContent } from '../../services/share';
+import { triggerLightHaptic, triggerSuccessHaptic } from '../../services/haptics';
 import FloatingAudioControls from './FloatingAudioControls';
 import NativeAudioControls from './NativeAudioControls';
 import ReadingProgressCircle from './ReadingProgressCircle';
@@ -135,6 +140,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const [completedDays, setCompletedDays] = useState<number[]>([]);
   const [progressLoadedFor, setProgressLoadedFor] = useState<string | null>(null);
   const [currentStreak, setCurrentStreak] = useState(0);
+  const currentStreakRef = useRef(0);
+  currentStreakRef.current = currentStreak;
   const [longestStreak, setLongestStreak] = useState(0);
   const [streakActiveToday, setStreakActiveToday] = useState(false);
   const [prefs, setPrefs] = useState<Preferences>(DEFAULT_PREFS);
@@ -267,6 +274,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       setLongestStreak(0);
       setStreakActiveToday(false);
       setPrefs(DEFAULT_PREFS);
+      dismissStreakCountdown().catch(() => { });
       return;
     }
     const uid = user.id;
@@ -295,6 +303,24 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           setPrefs(json.preferences);
         }
         setProgressLoadedFor(uid);
+        if (loadStreakSeq >= appliedStreakSeqRef.current && prefsSaveSeq.current === loadPrefsSeq) {
+          const loadedPrefs: Preferences = json.preferences ?? DEFAULT_PREFS;
+          const todayDay = planDayForLocalDate(todayOnDevice());
+          const loadedStreak = typeof json.currentStreak === 'number' ? json.currentStreak : currentStreakRef.current;
+          await syncStreakCountdown({
+            streak: loadedStreak,
+            dayNumber: todayDay,
+            readingRemindersEnabled: loadedPrefs.readingRemindersEnabled !== false,
+            eveningReminderHour: loadedPrefs.eveningReminderHour === undefined ? 19 : loadedPrefs.eveningReminderHour,
+            todayCompleted: json.streakActiveToday === true || mergedDays.includes(todayDay),
+          });
+          // Logout can dismiss the countdown while this sync is still running.
+          // A progress reload cancels this effect too, and that case must keep the new sync.
+          if (cancelled) {
+            const token = await storage.get('token');
+            if (!token) await dismissStreakCountdown();
+          }
+        }
       } catch { }
     })();
     return () => { cancelled = true; };
@@ -410,6 +436,11 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       applyDayCompletionChange(d, true);
       applyStreakSnapshotIfLatest(json, reqSeq);
       setCelebration(prev => ({ day: d, key: prev.key + 1 }));
+      triggerSuccessHaptic();
+      const todayDay = data?.today_day ?? planDayForLocalDate(todayOnDevice());
+      if (d === todayDay) {
+        dismissStreakCountdown().catch(() => { });
+      }
       refreshLocalReadingReminders().catch(() => { });
       return true;
     } catch (e) {
@@ -419,7 +450,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       inFlightCompleteDaysRef.current.delete(d);
       setSavingDay(curr => (curr === d ? null : curr));
     }
-  }, [user, applyDayCompletionChange, applyStreakSnapshotIfLatest]);
+  }, [user, applyDayCompletionChange, applyStreakSnapshotIfLatest, data?.today_day]);
 
   const toggleDay = useCallback(async (d: number) => {
     if (!user) { setAuthOpen(true); return; }
@@ -445,7 +476,14 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         autoCompletedKeysRef.current.add(`${uid}:${d}`);
         applyDayCompletionChange(d, completed);
         applyStreakSnapshotIfLatest(json, reqSeq);
-        if (completed) setCelebration(prev => ({ day: d, key: prev.key + 1 }));
+        if (completed) {
+          setCelebration(prev => ({ day: d, key: prev.key + 1 }));
+          triggerSuccessHaptic();
+        }
+        const todayDay = data?.today_day ?? planDayForLocalDate(todayOnDevice());
+        if (d === todayDay && completed) {
+          dismissStreakCountdown().catch(() => { });
+        }
         // Marking today done cancels its remaining local reminders (and unmarking restores them).
         refreshLocalReadingReminders().catch(() => { });
       }
@@ -455,7 +493,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       inFlightCompleteDaysRef.current.delete(d);
       setSavingDay(curr => (curr === d ? null : curr));
     }
-  }, [user, applyDayCompletionChange, applyStreakSnapshotIfLatest]);
+  }, [user, applyDayCompletionChange, applyStreakSnapshotIfLatest, data?.today_day]);
 
   // Save one at a time, in order, so an older response can't overwrite a newer choice.
   const prefsSaveChain = useRef<Promise<void>>(Promise.resolve());
@@ -495,6 +533,16 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         if (!(await sessionStillOwnsSave())) return;
         if (json.preferences) setPrefs(json.preferences);
         setPrefsStatus('Saved');
+        const savedPrefs: Preferences = json.preferences ?? next;
+        const todayDay = data?.today_day ?? planDayForLocalDate(todayOnDevice());
+        await syncStreakCountdown({
+          streak: currentStreakRef.current,
+          dayNumber: todayDay,
+          readingRemindersEnabled: savedPrefs.readingRemindersEnabled !== false,
+          eveningReminderHour: savedPrefs.eveningReminderHour === undefined ? 19 : savedPrefs.eveningReminderHour,
+          todayCompleted: completedDaysRef.current.includes(todayDay),
+        });
+        if (!(await sessionStillOwnsSave())) await dismissStreakCountdown();
         refreshLocalReadingReminders().catch(() => { });
       } catch {
         if (seq === prefsSaveSeq.current && userIdRef.current === queuedUserId) {
@@ -1168,6 +1216,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   }, [isFullReading, data?.day, loading, error, locationPath, lang, markProgrammaticScroll]);
 
   const handleToggleVerse = useCallback((verse: SelectedVerse) => {
+    triggerLightHaptic();
     const key = makeVerseSelectionKey(verse.bookId, verse.chapter, verse.verse);
     setSelectedVersesMap(prev => {
       const next = new Map(prev);
@@ -1200,11 +1249,28 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     if (!formatted) return;
     const ok = await copyTextToClipboard(formatted);
     if (ok) {
+      triggerLightHaptic();
       toast.success(selectedVerses.length === 1 ? 'Verse copied' : `${selectedVerses.length} verses copied`);
     } else {
       toast.error('Could not copy verse');
     }
   }, [selectedVerses]);
+
+  const handleShareSelectedVerses = useCallback(async () => {
+    const formatted = formatVerseCopyText(selectedVerses);
+    if (!formatted) return;
+    const shareDay = data?.day ?? selectedVerses[0]?.dayNumber ?? 1;
+    const url = `${window.location.origin}/bible-in-a-year/${shareDay}?lang=${lang}`;
+    const outcome = await shareContent({
+      title: `Bible in a Year · Day ${shareDay}`,
+      text: formatted,
+      url,
+      dialogTitle: 'Share Verse',
+    });
+    if (outcome === 'unavailable') {
+      await handleCopySelectedVerses();
+    }
+  }, [selectedVerses, data?.day, lang, handleCopySelectedVerses]);
 
   const handleToggleSaveSelectedVerses = useCallback(async () => {
     if (selectionPayloads.length === 0 || savingVerse) return;
@@ -1237,6 +1303,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
             ? `Saved ${selectionPayloads[0].reference}`
             : `Saved ${selectionPayloads.length} passages`
         );
+        triggerSuccessHaptic();
       }
       clearVerseSelection();
     } catch (err) {
@@ -1746,6 +1813,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           audioBarVisible={showFloatingAudio}
           audioBarDismissed={isFloatingDismissed}
           onCopy={handleCopySelectedVerses}
+          onShare={handleShareSelectedVerses}
           onToggleSave={handleToggleSaveSelectedVerses}
           onClear={clearVerseSelection}
         />

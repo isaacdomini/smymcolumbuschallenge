@@ -7,7 +7,7 @@ This application can be run in two modes:
 ## Development Mode
 
 ### Prerequisites
-- Node.js (v18 or higher)
+- Node.js (v24+; v26 LTS recommended)
 
 ### Setup
 1. Install dependencies:

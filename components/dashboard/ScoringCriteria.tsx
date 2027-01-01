@@ -62,7 +62,7 @@ const ScoringCriteria: React.FC<{ isTestUser?: boolean }> = ({ isTestUser = fals
               return (
                 <div key={item.title} className="bg-gray-700/50 p-4 rounded-lg border-l-4 border-yellow-500 flex flex-col h-full">
                   <h3 className="text-xl font-bold text-white mb-2">{getGameName(item.title, isTestUser)}</h3>
-                  <p className="text-gray-300 mb-3 text-sm flex-grow">{item.description}</p>
+                  <p className="text-gray-300 mb-3 text-sm grow">{item.description}</p>
                   <ul className="list-none space-y-1 text-gray-400 text-sm">
                     {item.points.map((point, index) => (
                       <li key={index}>{point}</li>

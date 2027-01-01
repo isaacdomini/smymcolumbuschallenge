@@ -204,6 +204,7 @@ export interface Challenge {
   endDate: string; // ISO string
   wordBank?: string[]; // Added for centralized word bank
   previousChallengeId?: string; // For "Gap" view
+  group_id?: string;
 }
 
 export interface DailyMessage {

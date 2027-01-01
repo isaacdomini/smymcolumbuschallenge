@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/hooks/useAuth';
 import * as api from '@/services/api';
 import ReactMarkdown from 'react-markdown';
+import { openExternalUrl } from '@/services/browser';
 
 interface BannerMessage {
   id: number;
@@ -51,7 +52,7 @@ export const BannerMessage: React.FC = () => {
           className={`relative ${msg.priority === 'high' ? 'bg-red-900 border-red-500' : 'bg-gray-800 border-yellow-500'} border-l-4 text-white px-6 py-4 rounded-lg shadow-lg flex justify-between items-center w-full animate-fade-in-down ${msg.linkUrl ? 'cursor-pointer hover:opacity-90 transition-opacity' : ''}`}
           onClick={() => {
             if (msg.linkUrl) {
-              window.open(msg.linkUrl, '_blank', 'noopener,noreferrer');
+              openExternalUrl(msg.linkUrl).catch(() => { });
             }
           }}
         >

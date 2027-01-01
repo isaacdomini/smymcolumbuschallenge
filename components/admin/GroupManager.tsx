@@ -4,6 +4,7 @@ import { getGroups, createGroup, getGroupMembers, addUserToGroup, removeUserFrom
 import { getUsers } from '../../services/api';
 import { Group, User, GroupInvite } from '../../types';
 import { useAuth } from '../../hooks/useAuth';
+import { copyToClipboard } from '../../services/clipboard';
 
 const GroupManager: React.FC = () => {
   const { user } = useAuth();
@@ -213,7 +214,8 @@ const GroupManager: React.FC = () => {
 
   const copyInviteUrl = (code: string, inviteId: string) => {
     const url = `${window.location.origin}/join/${code}`;
-    navigator.clipboard.writeText(url).then(() => {
+    copyToClipboard(url).then((ok) => {
+      if (!ok) return;
       setCopiedInviteId(inviteId);
       setTimeout(() => setCopiedInviteId(null), 2000);
     });
@@ -375,7 +377,7 @@ const GroupManager: React.FC = () => {
                           </div>
                           <div className="text-gray-400 text-xs truncate">{member.email}</div>
                         </div>
-                        <div className="flex items-center gap-1 ml-2 flex-shrink-0">
+                        <div className="flex items-center gap-1 ml-2 shrink-0">
                           <button
                             onClick={() => handleToggleRole(member.id, member.role)}
                             className="text-xs px-2 py-1 rounded transition-colors bg-gray-600/50 hover:bg-gray-600 text-gray-300"
