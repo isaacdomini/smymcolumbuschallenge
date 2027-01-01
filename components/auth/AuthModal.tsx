@@ -32,6 +32,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [pushNotifications, setPushNotifications] = useState(false);
 
   // After password login, show passkey setup prompt if they have no passkey yet
@@ -58,6 +59,18 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
     e.preventDefault();
     setError('');
     setMessage('');
+
+    if (currentView === 'signup') {
+      if (password.length < 6) {
+        setError('Password must be at least 6 characters long.');
+        return;
+      }
+      if (password !== confirmPassword) {
+        setError('Passwords do not match.');
+        return;
+      }
+    }
+
     setIsLoading(true);
     try {
       if (currentView === 'login') {
@@ -94,6 +107,7 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
 
   const switchView = (view: AuthView) => {
     setCurrentView(view);
+    setConfirmPassword('');
     setError('');
     setMessage('');
   };
@@ -245,6 +259,23 @@ const AuthModal: React.FC<AuthModalProps> = ({ onClose }) => {
                   required
                   minLength={currentView === 'signup' ? 6 : undefined}
                   autoComplete={currentView === 'login' ? "current-password" : "new-password"}
+                  className="w-full p-3 bg-gray-900 border border-gray-700 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent outline-none transition-all text-white placeholder-gray-500"
+                />
+              </div>
+            )}
+
+            {currentView === 'signup' && (
+              <div className="space-y-1.5">
+                <label htmlFor="signup-confirm-password" className="text-sm font-medium text-gray-300 block ml-1">Confirm Password</label>
+                <input
+                  id="signup-confirm-password"
+                  type="password"
+                  placeholder="Confirm password"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
+                  minLength={6}
+                  autoComplete="new-password"
                   className="w-full p-3 bg-gray-900 border border-gray-700 rounded-lg focus:ring-2 focus:ring-yellow-500 focus:border-transparent outline-none transition-all text-white placeholder-gray-500"
                 />
               </div>
