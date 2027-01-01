@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 interface ReadingProgressCircleProps {
   /** Container wrapping the reading passages (measured for 0-100% progress). */
@@ -180,7 +181,9 @@ const ReadingProgressCircle: React.FC<ReadingProgressCircleProps> = ({
     ? `Day ${day} reading completed. Scroll to top`
     : `Reading progress: ${pct}%. Scroll to top`;
 
-  return (
+  if (typeof document === 'undefined') return null;
+
+  return createPortal(
     <div
       className="fixed right-4 z-40 pointer-events-none"
       style={{ bottom }}
@@ -267,7 +270,8 @@ const ReadingProgressCircle: React.FC<ReadingProgressCircleProps> = ({
           )}
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
