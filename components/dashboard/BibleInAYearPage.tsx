@@ -29,6 +29,8 @@ import {
   getStoredLocalRemindersFlag, planDayForLocalDate, refreshLocalReadingReminders, subscribeLocalReminderOwnership,
 } from '../../services/localReadingReminders';
 import { dismissStreakCountdown, syncStreakCountdown } from '../../services/streakCountdown';
+import { shareContent } from '../../services/share';
+import { triggerLightHaptic, triggerSuccessHaptic } from '../../services/haptics';
 import FloatingAudioControls from './FloatingAudioControls';
 import NativeAudioControls from './NativeAudioControls';
 import ReadingProgressCircle from './ReadingProgressCircle';
@@ -434,6 +436,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       applyDayCompletionChange(d, true);
       applyStreakSnapshotIfLatest(json, reqSeq);
       setCelebration(prev => ({ day: d, key: prev.key + 1 }));
+      triggerSuccessHaptic();
       const todayDay = data?.today_day ?? planDayForLocalDate(todayOnDevice());
       if (d === todayDay) {
         dismissStreakCountdown().catch(() => { });
@@ -473,7 +476,10 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         autoCompletedKeysRef.current.add(`${uid}:${d}`);
         applyDayCompletionChange(d, completed);
         applyStreakSnapshotIfLatest(json, reqSeq);
-        if (completed) setCelebration(prev => ({ day: d, key: prev.key + 1 }));
+        if (completed) {
+          setCelebration(prev => ({ day: d, key: prev.key + 1 }));
+          triggerSuccessHaptic();
+        }
         const todayDay = data?.today_day ?? planDayForLocalDate(todayOnDevice());
         if (d === todayDay && completed) {
           dismissStreakCountdown().catch(() => { });
@@ -1210,6 +1216,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   }, [isFullReading, data?.day, loading, error, locationPath, lang, markProgrammaticScroll]);
 
   const handleToggleVerse = useCallback((verse: SelectedVerse) => {
+    triggerLightHaptic();
     const key = makeVerseSelectionKey(verse.bookId, verse.chapter, verse.verse);
     setSelectedVersesMap(prev => {
       const next = new Map(prev);
@@ -1242,11 +1249,28 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     if (!formatted) return;
     const ok = await copyTextToClipboard(formatted);
     if (ok) {
+      triggerLightHaptic();
       toast.success(selectedVerses.length === 1 ? 'Verse copied' : `${selectedVerses.length} verses copied`);
     } else {
       toast.error('Could not copy verse');
     }
   }, [selectedVerses]);
+
+  const handleShareSelectedVerses = useCallback(async () => {
+    const formatted = formatVerseCopyText(selectedVerses);
+    if (!formatted) return;
+    const shareDay = data?.day ?? selectedVerses[0]?.dayNumber ?? 1;
+    const url = `${window.location.origin}/bible-in-a-year/${shareDay}?lang=${lang}`;
+    const outcome = await shareContent({
+      title: `Bible in a Year · Day ${shareDay}`,
+      text: formatted,
+      url,
+      dialogTitle: 'Share Verse',
+    });
+    if (outcome === 'unavailable') {
+      await handleCopySelectedVerses();
+    }
+  }, [selectedVerses, data?.day, lang, handleCopySelectedVerses]);
 
   const handleToggleSaveSelectedVerses = useCallback(async () => {
     if (selectionPayloads.length === 0 || savingVerse) return;
@@ -1279,6 +1303,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
             ? `Saved ${selectionPayloads[0].reference}`
             : `Saved ${selectionPayloads.length} passages`
         );
+        triggerSuccessHaptic();
       }
       clearVerseSelection();
     } catch (err) {
@@ -1788,6 +1813,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           audioBarVisible={showFloatingAudio}
           audioBarDismissed={isFloatingDismissed}
           onCopy={handleCopySelectedVerses}
+          onShare={handleShareSelectedVerses}
           onToggleSave={handleToggleSaveSelectedVerses}
           onClear={clearVerseSelection}
         />

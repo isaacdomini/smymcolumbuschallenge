@@ -49,6 +49,7 @@ import { PushNotifications } from '@capacitor/push-notifications';
 import { refreshLocalReadingReminders, registerLocalReminderTapHandler } from './services/localReadingReminders';
 import { registerNativePushTapHandler } from './hooks/usePushNotifications';
 import { sanitizeInternalPath } from './utils/notificationRoutes';
+import { openExternalUrl } from './services/browser';
 import { Badge } from '@capawesome/capacitor-badge';
 import { IonApp, IonContent, IonRefresher, IonRefresherContent, type RefresherEventDetail } from '@ionic/react';
 import { version as APP_VERSION } from './package.json';
@@ -930,7 +931,7 @@ const MainContent: React.FC = () => {
           </div>
           <button
             onClick={() => {
-              window.open(storeUrl, '_system');
+              openExternalUrl(storeUrl).catch(() => { });
             }}
             className="selah-btn-primary w-full bg-yellow-500 hover:bg-yellow-400 text-gray-900 font-bold py-4 px-8 rounded-xl text-xl shadow-lg transition-transform transform hover:scale-105"
           >
@@ -952,7 +953,7 @@ const MainContent: React.FC = () => {
           </p>
           <button
             onClick={() => {
-              window.open('https://play.google.com/store/apps/details?id=com.tesarsoft.smym.christiangames', '_system');
+              openExternalUrl('https://play.google.com/store/apps/details?id=com.tesarsoft.smym.christiangames').catch(() => { });
             }}
             className="w-full bg-white text-red-900 font-bold py-4 px-8 rounded-xl text-xl uppercase tracking-wide shadow-lg mb-4 transition-transform transform hover:scale-105"
           >

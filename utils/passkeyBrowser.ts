@@ -17,7 +17,12 @@ interface BrowserPluginLike {
   open(options: { url: string }): Promise<void>;
 }
 
+interface ClipboardPluginLike {
+  write(options: { string: string }): Promise<void>;
+}
+
 let cachedBrowserPlugin: BrowserPluginLike | null = null;
+let cachedClipboardPlugin: ClipboardPluginLike | null = null;
 
 function getNativeBrowserPlugin(): BrowserPluginLike | null {
   if (!Capacitor.isNativePlatform() || !Capacitor.isPluginAvailable('Browser')) {
@@ -34,6 +39,18 @@ export function hasNativeBrowserPlugin(): boolean {
 }
 
 export async function copyPasskeysUrl(url: string = PASSKEYS_URL): Promise<boolean> {
+  try {
+    if (Capacitor.isNativePlatform() && Capacitor.isPluginAvailable('Clipboard')) {
+      if (!cachedClipboardPlugin) {
+        cachedClipboardPlugin = Capacitor.registerPlugin<ClipboardPluginLike>('Clipboard');
+      }
+      await cachedClipboardPlugin.write({ string: url });
+      return true;
+    }
+  } catch {
+    // Fall back to web clipboard APIs.
+  }
+
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(url);

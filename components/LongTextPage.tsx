@@ -2,6 +2,8 @@ import React, { useEffect, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import toast from 'react-hot-toast';
 import { shareContent } from '../services/share';
+import { copyToClipboard } from '../services/clipboard';
+import { openExternalUrl } from '../services/browser';
 import { getDailyMessage } from '../services/api';
 import { DailyMessageBlock } from '../types';
 
@@ -120,11 +122,10 @@ const LongTextPage: React.FC<LongTextPageProps> = ({ navigate }) => {
       dialogTitle: 'Share Message',
     });
     if (outcome === 'unavailable') {
-      try {
-        await navigator.clipboard.writeText(url.toString());
+      const copied = await copyToClipboard(url.toString());
+      if (copied) {
         toast.success('Link copied to clipboard!');
-      } catch (err) {
-        console.error('Error copying share link:', err);
+      } else {
         toast.error('Failed to share');
       }
     }
@@ -132,7 +133,7 @@ const LongTextPage: React.FC<LongTextPageProps> = ({ navigate }) => {
 
   const handleDownloadPDF = () => {
     if (state?.pdfUrl) {
-      window.open(state.pdfUrl, '_blank');
+      openExternalUrl(state.pdfUrl).catch(() => { });
     }
   };
 

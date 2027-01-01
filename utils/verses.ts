@@ -237,6 +237,12 @@ export function makeVerseAnchorId(bookId: string, chapter: number, verse: number
 export async function copyTextToClipboard(text: string): Promise<boolean> {
   if (!text) return false;
   try {
+    const { copyToClipboard } = await import('../services/clipboard');
+    return await copyToClipboard(text);
+  } catch {
+    // Fall through to browser clipboard fallback if native module is unavailable.
+  }
+  try {
     if (typeof navigator !== 'undefined' && navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
       await navigator.clipboard.writeText(text);
       return true;

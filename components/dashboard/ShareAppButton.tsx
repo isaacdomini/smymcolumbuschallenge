@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { shareContent } from '../../services/share';
+import { copyToClipboard } from '../../services/clipboard';
 
 export const APP_SHARE_URL = 'https://tesarsoft.com/selah';
 const SHARE_TITLE = 'Selah — Daily Bible Challenges';
@@ -19,10 +20,10 @@ const ShareAppButton: React.FC<{ className?: string }> = ({ className = '' }) =>
   };
 
   const copyLink = async () => {
-    try {
-      await navigator.clipboard.writeText(APP_SHARE_URL);
+    const ok = await copyToClipboard(APP_SHARE_URL);
+    if (ok) {
       showCopied();
-    } catch {
+    } else {
       // Clipboard can be blocked; show the link so it can be copied by hand.
       window.prompt('Copy this link to share Selah:', APP_SHARE_URL);
     }
