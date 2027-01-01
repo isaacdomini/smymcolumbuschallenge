@@ -64,6 +64,26 @@ describe('githubIssues service', () => {
     assert.ok(payload.body.includes('````\nError:\n```\nboom\n```\n````'));
   });
 
+  it('prevents Markdown and mention injection via email and userId', () => {
+    const payload = buildSupportIssuePayload(
+      {
+        ticketId: 'ticket-789',
+        email: 'user@example.com\n\ncc @someone `injected`',
+        userId: 'user-1\n@other',
+        issue: 'Normal issue',
+      },
+      {
+        assignees: ['isaacdomini'],
+        labels: ['support'],
+        includeDetails: true,
+      }
+    );
+
+    assert.ok(payload.body.includes('- **Email:** `` user@example.com cc @someone `injected` ``'));
+    assert.ok(payload.body.includes('- **User ID:** `user-1 @other`'));
+    assert.ok(!payload.body.includes('\n\ncc @someone'));
+  });
+
   it('creates an issue with PAT auth and returns number and url', async () => {
     const calls: Array<{ url: string; init?: RequestInit }> = [];
     const fakeFetch: typeof fetch = async (input, init) => {

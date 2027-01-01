@@ -2737,22 +2737,24 @@ router.post('/support/ticket', async (req: Request, res: Response) => {
     // 2. To Admin
     await sendAdminTicketNotification(ticketId, email, issue);
 
-    // 3. GitHub issue (optional; configured via GITHUB_ISSUES_REPO + GitHub App or token env vars)
-    const createdIssue = await createSupportTicketIssue({
+    // 3. GitHub issue (optional; run in background so GitHub latency never delays the response)
+    void createSupportTicketIssue({
       ticketId,
       email,
       userId: userId || null,
       issue,
       createdAt: new Date(),
-    });
-    if (createdIssue) {
-      await pool.query(
-        'UPDATE support_tickets SET github_issue_number = $1, github_issue_url = $2 WHERE id = $3',
-        [createdIssue.number, createdIssue.url, ticketId]
-      ).catch(err => {
-        console.error(`Failed to store GitHub issue link for ticket ${ticketId}:`, err);
+    })
+      .then(async createdIssue => {
+        if (!createdIssue) return;
+        await pool.query(
+          'UPDATE support_tickets SET github_issue_number = $1, github_issue_url = $2 WHERE id = $3',
+          [createdIssue.number, createdIssue.url, ticketId]
+        );
+      })
+      .catch(err => {
+        console.error(`Failed to create/store GitHub issue for ticket ${ticketId}:`, err);
       });
-    }
 
     res.status(201).json({ message: 'Support ticket created successfully.', ticketId });
 

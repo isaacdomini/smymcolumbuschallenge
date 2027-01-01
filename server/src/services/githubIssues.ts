@@ -193,6 +193,15 @@ function escapeBackticksForFence(text: string): { fence: string; content: string
   return { fence, content: text };
 }
 
+function formatInlineCode(text: string): string {
+  const singleLine = text.replace(/[\r\n\t]+/g, ' ').replace(/\s+/g, ' ').trim();
+  const matches = singleLine.match(/`+/g);
+  const maxRun = matches ? Math.max(...matches.map(m => m.length)) : 0;
+  const delim = '`'.repeat(Math.max(1, maxRun + 1));
+  const needsPadding = singleLine.startsWith('`') || singleLine.endsWith('`') || singleLine.startsWith(' ') || singleLine.endsWith(' ');
+  return needsPadding ? `${delim} ${singleLine} ${delim}` : `${delim}${singleLine}${delim}`;
+}
+
 export function buildSupportIssuePayload(
   input: SupportTicketIssueInput,
   config: Pick<GitHubIssuesConfig, 'assignees' | 'labels' | 'includeDetails' | 'appUrl'>
@@ -214,8 +223,8 @@ export function buildSupportIssuePayload(
   }
 
   if (config.includeDetails) {
-    lines.push(`- **Email:** ${input.email}`);
-    lines.push(`- **User ID:** ${input.userId ? `\`${input.userId}\`` : 'guest'}`);
+    lines.push(`- **Email:** ${formatInlineCode(input.email)}`);
+    lines.push(`- **User ID:** ${input.userId ? formatInlineCode(input.userId) : 'guest'}`);
   } else {
     lines.push(`- **Details:** omitted (view in the admin dashboard)`);
   }
