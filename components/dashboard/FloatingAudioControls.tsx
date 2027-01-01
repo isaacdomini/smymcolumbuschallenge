@@ -1,4 +1,5 @@
 import React from 'react';
+import { createPortal } from 'react-dom';
 
 interface FloatingAudioControlsProps {
   day: number;
@@ -34,10 +35,12 @@ const FloatingAudioControls: React.FC<FloatingAudioControlsProps> = ({
   day, languageLabel, isPlaying, currentTime, duration, dismissed,
   onTogglePlay, onSeekBy, onSeekTo, onDismiss, onRecall,
 }) => {
+  if (typeof document === 'undefined') return null;
+
   const bottom = 'calc(var(--selah-bottom-nav-height, 4rem) + 0.75rem + env(safe-area-inset-bottom, 0px))';
 
   if (dismissed) {
-    return (
+    return createPortal(
       <button
         type="button"
         onClick={onRecall}
@@ -51,13 +54,14 @@ const FloatingAudioControls: React.FC<FloatingAudioControlsProps> = ({
         </span>
         <SpeakerIcon />
         <span>{isPlaying ? 'Playing' : 'Controls'}</span>
-      </button>
+      </button>,
+      document.body
     );
   }
 
   const max = duration > 0 ? duration : 0;
 
-  return (
+  return createPortal(
     <div
       className="selah-floating-bar fixed left-4 right-4 z-50 mx-auto max-w-2xl rounded-2xl border border-yellow-500/30 bg-gray-800/95 px-3 py-3 shadow-2xl backdrop-blur"
       style={{ bottom }}
@@ -116,7 +120,8 @@ const FloatingAudioControls: React.FC<FloatingAudioControlsProps> = ({
           +15s
         </button>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 };
 
