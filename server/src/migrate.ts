@@ -547,7 +547,7 @@ async function runMigrations() {
     // Seed default challenge
     await client.query(
       'INSERT INTO challenges (id, name, start_date, end_date) VALUES ($1, $2, $3, $4) ON CONFLICT (id) DO UPDATE SET start_date = EXCLUDED.start_date, end_date = EXCLUDED.end_date',
-      ['challenge-default', 'General Collection', new Date('2024-01-01T00:00:00Z'), new Date('2030-12-31T23:59:59Z')]
+      ['challenge-default', 'General Collection', new Date('2027-01-01T00:00:00Z'), new Date('2030-12-31T23:59:59Z')]
     );
 
     console.log('Migrations completed successfully!');
