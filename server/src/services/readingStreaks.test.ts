@@ -74,20 +74,52 @@ describe('computeReadingStreaks', () => {
     });
   });
 
-  it('does not count early completions toward streaks', () => {
-    const result = computeReadingStreaks(
-      [
-        { dayNumber: 1, completedAt: '2027-01-01T15:00:00Z' },
-        // Day 2 completed early on Jan 1
-        { dayNumber: 2, completedAt: '2027-01-01T16:00:00Z' },
-      ],
-      { now: new Date('2027-01-02T15:00:00Z'), timeZone: 'America/New_York' }
+  it('counts read-ahead completions once their scheduled day arrives', () => {
+    const completions = [
+      { dayNumber: 1, completedAt: '2027-01-01T15:00:00Z' },
+      // Day 2 completed early on Jan 1
+      { dayNumber: 2, completedAt: '2027-01-01T16:00:00Z' },
+      // Day 3 completed early on Jan 1
+      { dayNumber: 3, completedAt: '2027-01-01T17:00:00Z' },
+    ];
+
+    // On Jan 1, only Day 1 counts so future days do not inflate today's streak.
+    assert.deepEqual(
+      computeReadingStreaks(completions, {
+        now: new Date('2027-01-01T18:00:00Z'),
+        timeZone: 'America/New_York',
+      }),
+      { currentStreak: 1, longestStreak: 1, streakActiveToday: true }
     );
 
+    // On Jan 2, Day 2 (read ahead on Jan 1) keeps the streak growing automatically.
+    assert.deepEqual(
+      computeReadingStreaks(completions, {
+        now: new Date('2027-01-02T15:00:00Z'),
+        timeZone: 'America/New_York',
+      }),
+      { currentStreak: 2, longestStreak: 2, streakActiveToday: true }
+    );
+
+    // On Jan 3, Day 3 (also read ahead on Jan 1) continues the streak.
+    assert.deepEqual(
+      computeReadingStreaks(completions, {
+        now: new Date('2027-01-03T15:00:00Z'),
+        timeZone: 'America/New_York',
+      }),
+      { currentStreak: 3, longestStreak: 3, streakActiveToday: true }
+    );
+  });
+
+  it('counts Day 1 read before planStart once Jan 1 arrives', () => {
+    const result = computeReadingStreaks(
+      [{ dayNumber: 1, cycleYear: 2027, completedAt: '2026-12-31T16:33:00Z' }],
+      { now: new Date('2027-01-01T15:00:00Z'), timeZone: 'America/New_York' }
+    );
     assert.deepEqual(result, {
       currentStreak: 1,
       longestStreak: 1,
-      streakActiveToday: false,
+      streakActiveToday: true,
     });
   });
 
@@ -146,18 +178,18 @@ describe('computeReadingStreaks', () => {
       streakActiveToday: true,
     });
 
-    const justBeforeMidnightEarly = computeReadingStreaks(
+    const justBeforeMidnightReadAhead = computeReadingStreaks(
       [
         { dayNumber: 1, completedAt: '2026-12-31T18:35:00Z' },
         { dayNumber: 2, completedAt: '2027-01-01T18:35:00Z' },
-        { dayNumber: 3, completedAt: '2027-01-02T18:25:00Z' }, // 23:55 IST on Jan 2 -> early for Day 3
+        { dayNumber: 3, completedAt: '2027-01-02T18:25:00Z' }, // 23:55 IST on Jan 2 -> read ahead for Day 3
       ],
       { now: new Date('2027-01-02T19:00:00Z'), timeZone: 'Asia/Kolkata' } // 00:30 IST on Jan 3
     );
-    assert.deepEqual(justBeforeMidnightEarly, {
-      currentStreak: 2,
-      longestStreak: 2,
-      streakActiveToday: false,
+    assert.deepEqual(justBeforeMidnightReadAhead, {
+      currentStreak: 3,
+      longestStreak: 3,
+      streakActiveToday: true,
     });
   });
 
