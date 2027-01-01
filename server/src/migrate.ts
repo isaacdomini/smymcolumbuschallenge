@@ -197,6 +197,8 @@ const migrations = [
   `CREATE INDEX IF NOT EXISTS idx_support_tickets_email ON support_tickets(email)`,
   `CREATE INDEX IF NOT EXISTS idx_support_tickets_status ON support_tickets(status)`,
   `CREATE INDEX IF NOT EXISTS idx_support_tickets_created_at ON support_tickets(created_at)`,
+  `ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS github_issue_number INTEGER`,
+  `ALTER TABLE support_tickets ADD COLUMN IF NOT EXISTS github_issue_url TEXT`,
 
   // Ticket Notes table
   `CREATE TABLE IF NOT EXISTS ticket_notes (
