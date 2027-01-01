@@ -75,14 +75,16 @@ export function scheduledDateForDay(
  * Pure reading streak calculator (no database access).
  *
  * Rules:
- * - A completion only counts toward streaks when plan day N is completed on the
- *   calendar date day N falls on in the user's time zone for that yearly cycle
+ * - A completion counts toward streaks when plan day N is completed on or before
+ *   the calendar date day N falls on in the user's time zone for that yearly cycle
  *   (starting Jan 1 each year from planStart; leap-year Dec 31 repeats Day 365).
- * - Completing a day early or late does not count.
+ * - Reading ahead counts once the scheduled day arrives (future days never
+ *   inflate today's streak early).
+ * - Completing a day late does not count.
  * - Missing a day breaks the streak; catching up later does not restore it.
- * - currentStreak counts consecutive on-time days ending today (if today is done
- *   on time) or ending yesterday (keeping the streak alive until midnight).
- *   If neither today nor yesterday was done on time, currentStreak is 0.
+ * - currentStreak counts consecutive covered days ending today (if today is covered)
+ *   or ending yesterday (keeping the streak alive until midnight).
+ *   If neither today nor yesterday is covered, currentStreak is 0.
  * - Before planStart (preview mode), all streak values are 0.
  */
 export function computeReadingStreaks(
@@ -107,22 +109,36 @@ export function computeReadingStreaks(
     if (Number.isNaN(completedDate.getTime())) continue;
 
     const completedLocalDay = todayInPlanZone(completedDate, timeZone);
-    if (completedLocalDay < planStart || completedLocalDay > today) continue;
+    if (completedLocalDay > today) continue;
 
     const completedCycleYear = cycleYearForDate(completedLocalDay, planStart);
     if (entry.cycleYear !== undefined && Number(entry.cycleYear) !== completedCycleYear) {
       continue;
     }
 
-    const scheduled = scheduledDateForDay(dayNumber, planStart, completedLocalDay);
-    if (completedLocalDay === scheduled) {
-      onTimeDates.add(completedLocalDay);
+    // Map Day N into the completion's cycle year so read-ahead completions (including
+    // preview-mode completions before planStart) resolve to Day N's scheduled date.
+    const scheduled = scheduledDateForDay(dayNumber, planStart, `${completedCycleYear}-01-01`);
+    const scheduledForLeapRepeat =
+      planStart.endsWith('-01-01') &&
+      dayNumber === STREAK_TOTAL_DAYS &&
+      completedLocalDay === `${completedCycleYear}-12-31` &&
+      isLeapYear(completedCycleYear)
+        ? `${completedCycleYear}-12-31`
+        : scheduled;
+
+    if (
+      scheduledForLeapRepeat >= planStart &&
+      scheduledForLeapRepeat <= today &&
+      completedLocalDay <= scheduledForLeapRepeat
+    ) {
+      onTimeDates.add(scheduledForLeapRepeat);
       // In a leap year (with a Jan 1 plan start), Day 365 falls on Dec 30 and repeats on Dec 31.
-      // Its completion is stored once per cycle, so completing it on Dec 30 covers Dec 31 too.
+      // Its completion is stored once per cycle, so completing it on or before Dec 30 covers Dec 31 too.
       if (
         planStart.endsWith('-01-01') &&
         dayNumber === STREAK_TOTAL_DAYS &&
-        completedLocalDay === `${completedCycleYear}-12-30` &&
+        scheduledForLeapRepeat === `${completedCycleYear}-12-30` &&
         isLeapYear(completedCycleYear)
       ) {
         const repeatDate = `${completedCycleYear}-12-31`;
