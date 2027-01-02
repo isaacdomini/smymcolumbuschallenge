@@ -1325,9 +1325,9 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
             </div>
 
       {data && !error && activeMedia && (
-        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : hi ? 'सुनें और देखें' : es ? 'Escuchar' : 'Listen and watch'}>
+        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : hi ? 'सुनें और देखें' : es ? 'Escuchar y ver' : 'Listen and watch'}>
           <h2 lang={lang} className={`text-lg font-bold text-yellow-400 mb-4 ${indic ? 'leading-relaxed' : ''}`}>
-            {ml ? 'കേൾക്കുക & കാണുക' : hi ? 'सुनें और देखें' : es ? 'Escuchar' : 'Listen & Watch'}
+            {ml ? 'കേൾക്കുക & കാണുക' : hi ? 'सुनें और देखें' : es ? 'Escuchar y ver' : 'Listen & Watch'}
           </h2>
 
           {lang === 'en' && data.media.en && (
@@ -1515,14 +1515,40 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                   Your browser does not support audio playback.
                 </audio>
               )}
-              <a
-                href={data.media.es.episodeUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex text-sm text-yellow-400 hover:underline"
-              >
-                Ascension — La Biblia en un Año
-              </a>
+              {data.media.es.youtubeId && (
+                <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ paddingTop: '56.25%' }}>
+                  <iframe
+                    key={`es-video-${data.day}`}
+                    className="absolute inset-0 h-full w-full"
+                    src={`https://www.youtube-nocookie.com/embed/${data.media.es.youtubeId}`}
+                    title={data.media.es.title || 'La Biblia en un Año'}
+                    loading="lazy"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                  />
+                </div>
+              )}
+              <div className="flex flex-wrap items-center gap-4">
+                {data.media.es.youtubeUrl && (
+                  <a
+                    href={data.media.es.youtubeUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex text-sm text-yellow-400 hover:underline"
+                  >
+                    Open on YouTube
+                  </a>
+                )}
+                <a
+                  href={data.media.es.episodeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex text-sm text-yellow-400 hover:underline"
+                >
+                  Ascension — La Biblia en un Año
+                </a>
+              </div>
             </div>
           )}
         </section>
