@@ -83,6 +83,7 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
   const version = versionForLang(lang);
   const ml = lang === 'ml';
   const hi = lang === 'hi';
+  const es = lang === 'es';
   const indic = ml || hi;
 
   const openFull = () => {
@@ -107,7 +108,7 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
           <div className="min-w-0">
             <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
             <h2 lang={lang} className={`font-bold text-white mt-2 ${indic ? 'text-xl leading-relaxed' : 'text-2xl'}`}>
-              {data ? localizedText(data.title, lang) : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : hi ? 'एक वर्ष में बाइबिल' : 'The Bible in a Year')}
+              {data ? localizedText(data.title, lang) : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : hi ? 'एक वर्ष में बाइबिल' : es ? 'La Biblia en un Año' : 'The Bible in a Year')}
             </h2>
           </div>
           {user && completedToday && (

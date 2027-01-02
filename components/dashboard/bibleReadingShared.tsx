@@ -7,10 +7,10 @@ import {
   makeVerseSelectionKey,
 } from '../../utils/verses';
 
-export type Lang = 'en' | 'ml' | 'hi';
-export type Version = 'nrsvue' | 'poc' | 'hindi';
+export type Lang = 'en' | 'ml' | 'hi' | 'es';
+export type Version = 'nrsvue' | 'poc' | 'hindi' | 'torres_amat';
 
-export interface Localized { en: string; ml: string; hi?: string }
+export interface Localized { en: string; ml: string; hi?: string; es?: string }
 export interface Verse { verse: number; text: string; headings?: string[] }
 export interface PassageChapter { chapter: number; is_full_chapter: boolean; verses: Verse[] }
 export interface Passage { book_name: string; chapters: PassageChapter[] }
@@ -21,11 +21,11 @@ export interface Reading {
   label: Localized;
   is_narrative: boolean;
   is_connected_psalm: boolean;
-  passages: { nrsvue: Passage; poc: Passage; hindi?: Passage };
+  passages: { nrsvue: Passage; poc: Passage; hindi?: Passage; torres_amat?: Passage };
 }
 
 export function versionForLang(lang: Lang): Version {
-  return lang === 'ml' ? 'poc' : lang === 'hi' ? 'hindi' : 'nrsvue';
+  return lang === 'ml' ? 'poc' : lang === 'hi' ? 'hindi' : lang === 'es' ? 'torres_amat' : 'nrsvue';
 }
 
 export function localizedText(loc: Localized | undefined | null, lang: Lang): string {
@@ -49,6 +49,7 @@ export interface DailyReadingResponse {
     en: { audioUrl: string; episodeUrl: string; youtubeUrl: string; title: string } | null;
     ml: { audioUrl: string; episodeUrl: string; youtubeId: string; youtubeUrl: string; title: string } | null;
     hi?: { audioUrl: string | null; episodeUrl: string | null; youtubeId: string | null; youtubeUrl: string | null; title: string } | null;
+    es?: { audioUrl: string; episodeUrl: string; youtubeId: string | null; youtubeUrl: string | null; title: string } | null;
   } | null;
 }
 
@@ -91,37 +92,40 @@ export const UI = {
     en: (d: number, t: number) => `Day ${d} of ${t}`,
     ml: (d: number, t: number) => `ദിവസം ${d} / ${t}`,
     hi: (d: number, t: number) => `दिन ${d} / ${t}`,
+    es: (d: number, t: number) => `Día ${d} de ${t}`,
   },
   preview: {
     en: 'Starts Jan 1, 2027 · Previewing Day 1',
     ml: '2027 ജനുവരി 1 മുതൽ · ദിവസം 1 പ്രിവ്യൂ',
     hi: '1 जनवरी 2027 से शुरू · दिन 1 पूर्वावलोकन',
+    es: 'Comienza el 1 ene 2027 · Vista previa Día 1',
   },
-  today: { en: 'Today', ml: 'ഇന്ന്', hi: 'आज' },
-  backToToday: { en: 'Back to today', ml: 'ഇന്നത്തെ വായനയിലേക്ക്', hi: 'आज के पाठ पर लौटें' },
-  prev: { en: 'Previous day', ml: 'മുമ്പത്തെ ദിവസം', hi: 'पिछला दिन' },
-  next: { en: 'Next day', ml: 'അടുത്ത ദിവസം', hi: 'अगला दिन' },
-  chapter: { en: 'Chapter', ml: 'അദ്ധ്യായം', hi: 'अध्याय' },
+  today: { en: 'Today', ml: 'ഇന്ന്', hi: 'आज', es: 'Hoy' },
+  backToToday: { en: 'Back to today', ml: 'ഇന്നത്തെ വായനയിലേക്ക്', hi: 'आज के पाठ पर लौटें', es: 'Volver a hoy' },
+  prev: { en: 'Previous day', ml: 'മുമ്പത്തെ ദിവസം', hi: 'पिछला दिन', es: 'Día anterior' },
+  next: { en: 'Next day', ml: 'അടുത്ത ദിവസം', hi: 'अगला दिन', es: 'Día siguiente' },
+  chapter: { en: 'Chapter', ml: 'അദ്ധ്യായം', hi: 'अध्याय', es: 'Capítulo' },
   error: {
     en: "Couldn't load today's reading.",
     ml: 'ഇന്നത്തെ വായന ലഭ്യമായില്ല.',
     hi: 'आज का पाठ लोड नहीं हो सका।',
+    es: 'No se pudo cargar la lectura de hoy.',
   },
-  retry: { en: 'Try again', ml: 'വീണ്ടും ശ്രമിക്കുക', hi: 'फिर से प्रयास करें' },
-  narrative: { en: 'Narrative', ml: 'ചരിത്ര വിവരണം', hi: 'कथा' },
+  retry: { en: 'Try again', ml: 'വീണ്ടും ശ്രമിക്കുക', hi: 'फिर से प्रयास करें', es: 'Reintentar' },
+  narrative: { en: 'Narrative', ml: 'ചരിത്ര വിവരണം', hi: 'कथा', es: 'Narrativa' },
 };
 
 export function readStoredLang(): Lang {
   try {
     const v = localStorage.getItem(LANG_KEY);
-    if (v === 'ml' || v === 'hi' || v === 'en') return v;
+    if (v === 'ml' || v === 'hi' || v === 'es' || v === 'en') return v;
   } catch { }
   return 'en';
 }
 
 export function formatDate(dateStr: string, lang: Lang): string {
   const [y, m, d] = dateStr.split('-').map(Number);
-  const locale = lang === 'ml' ? 'ml-IN' : lang === 'hi' ? 'hi-IN' : 'en-US';
+  const locale = lang === 'ml' ? 'ml-IN' : lang === 'hi' ? 'hi-IN' : lang === 'es' ? 'es-ES' : 'en-US';
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale, {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
   });

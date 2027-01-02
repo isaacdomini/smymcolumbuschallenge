@@ -89,7 +89,7 @@ function langFromLocation(locationPath?: string): Lang | null {
   const { search } = readLocationParts(locationPath);
   if (!search) return null;
   const raw = new URLSearchParams(search).get('lang');
-  return raw === 'en' || raw === 'ml' || raw === 'hi' ? raw : null;
+  return raw === 'en' || raw === 'ml' || raw === 'hi' || raw === 'es' ? raw : null;
 }
 
 function getReadingExcerpt(data: DailyReadingResponse | null, lang: Lang): string {
@@ -725,6 +725,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const version = versionForLang(lang);
   const ml = lang === 'ml';
   const hi = lang === 'hi';
+  const es = lang === 'es';
   const indic = ml || hi;
   const completedSet = useMemo(() => new Set(completedDays), [completedDays]);
   const currentDayDone = !!data && completedSet.has(data.day);
@@ -872,7 +873,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
   // Lock-screen / notification controls for the Bible in a Year audio.
   const activeMedia = data?.media
-    ? (lang === 'ml' ? data.media.ml : lang === 'hi' ? (data.media.hi ?? null) : data.media.en)
+    ? (lang === 'ml' ? data.media.ml : lang === 'hi' ? (data.media.hi ?? null) : lang === 'es' ? (data.media.es ?? null) : data.media.en)
     : null;
   const mediaActive = hasStartedAudio && !!data && !!activeMedia?.audioUrl;
   const mediaTitle = data
@@ -907,7 +908,9 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           ? 'Fr. Daniel Poovannathil · BIY India'
           : lang === 'hi'
             ? 'Fr. Jacob Arimpur · BIY India'
-            : 'Fr. Mike Schmitz · Ascension',
+            : lang === 'es'
+              ? 'Fray Sergio Serrano, OP · Ascension'
+              : 'Fr. Mike Schmitz · Ascension',
         album: 'Selah — Bible in a Year',
         artwork: [
           { src: `${origin}/icons/icon-192.webp`, sizes: '192x192', type: 'image/webp' },
@@ -984,7 +987,9 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     ? 'Fr. Daniel Poovannathil · BIY India'
     : lang === 'hi'
       ? 'Fr. Jacob Arimpur · BIY India'
-      : 'Fr. Mike Schmitz · Ascension';
+      : lang === 'es'
+        ? 'Fray Sergio Serrano, OP · Ascension'
+        : 'Fr. Mike Schmitz · Ascension';
 
   // Load the current day's episode into the native player once playback has been requested.
   useEffect(() => {
@@ -1128,8 +1133,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     : "Read Today's Full Reading";
 
   const languageToggle = (
-    <div className="selah-segmented flex bg-gray-900 border border-gray-600 rounded-lg p-0.5 shrink-0 max-w-full" role="group" aria-label="Language">
-      {(['en', 'ml', 'hi'] as Lang[]).map(l => (
+    <div className="selah-segmented flex flex-wrap justify-center bg-gray-900 border border-gray-600 rounded-lg p-0.5 max-w-full" role="group" aria-label="Language">
+      {(['en', 'ml', 'hi', 'es'] as Lang[]).map(l => (
         <button
           key={l}
           type="button"
@@ -1138,7 +1143,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
           lang={l}
           className={`selah-segmented-btn px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap rounded-md transition-colors ${lang === l ? 'selah-segmented-active bg-yellow-500 text-gray-900' : 'text-gray-300 hover:text-white'}`}
         >
-          {l === 'en' ? 'English' : l === 'ml' ? 'മലയാളം' : 'हिन्दी'}
+          {l === 'en' ? 'English' : l === 'ml' ? 'മലയാളം' : l === 'hi' ? 'हिन्दी' : 'Español'}
         </button>
       ))}
     </div>
@@ -1286,7 +1291,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                   {readingHeaderControls}
                 </div>
                 <h1 lang={lang} className={`font-bold text-white ${indic ? 'text-2xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
-                  {data ? localizedText(data.title, lang) : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : hi ? 'एक वर्ष में बाइबिल' : 'The Bible in a Year')}
+                  {data ? localizedText(data.title, lang) : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : hi ? 'एक वर्ष में बाइबिल' : es ? 'La Biblia en un Año' : 'The Bible in a Year')}
                 </h1>
               </div>
 
@@ -1320,9 +1325,9 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
             </div>
 
       {data && !error && activeMedia && (
-        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : hi ? 'सुनें और देखें' : 'Listen and watch'}>
+        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : hi ? 'सुनें और देखें' : es ? 'Escuchar' : 'Listen and watch'}>
           <h2 lang={lang} className={`text-lg font-bold text-yellow-400 mb-4 ${indic ? 'leading-relaxed' : ''}`}>
-            {ml ? 'കേൾക്കുക & കാണുക' : hi ? 'सुनें और देखें' : 'Listen & Watch'}
+            {ml ? 'കേൾക്കുക & കാണുക' : hi ? 'सुनें और देखें' : es ? 'Escuchar' : 'Listen & Watch'}
           </h2>
 
           {lang === 'en' && data.media.en && (
@@ -1478,6 +1483,48 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               )}
             </div>
           )}
+
+          {lang === 'es' && data.media.es && (
+            <div className="space-y-4">
+              {useNativeAudio ? (
+                <NativeAudioControls
+                  isPlaying={isPlaying}
+                  currentTime={currentTime}
+                  duration={duration}
+                  onTogglePlay={toggleFloatingPlay}
+                  onSeekBy={seekAudioBy}
+                  onSeekTo={seekAudioTo}
+                />
+              ) : (
+                <audio
+                  ref={audioRef}
+                  key={`es-audio-${data.day}`}
+                  controls
+                  preload="none"
+                  className="w-full"
+                  src={data.media.es.audioUrl}
+                  onPlay={onAudioPlay}
+                  onPlaying={onAudioPlay}
+                  onPause={onAudioPause}
+                  onEnded={onAudioEnded}
+                  onTimeUpdate={onAudioTime}
+                  onLoadedMetadata={onAudioTime}
+                  onDurationChange={onAudioTime}
+                  onError={onAudioEnded}
+                >
+                  Your browser does not support audio playback.
+                </audio>
+              )}
+              <a
+                href={data.media.es.episodeUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex text-sm text-yellow-400 hover:underline"
+              >
+                Ascension — La Biblia en un Año
+              </a>
+            </div>
+          )}
         </section>
       )}
 
@@ -1572,7 +1619,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                   {readingHeaderControls}
                 </div>
                 <h1 lang={lang} className={`font-bold text-white ${indic ? 'text-xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
-                  {data ? localizedText(data.title, lang) : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : hi ? 'एक वर्ष में बाइबिल' : 'The Bible in a Year')}
+                  {data ? localizedText(data.title, lang) : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : hi ? 'एक वर्ष में बाइबिल' : es ? 'La Biblia en un Año' : 'The Bible in a Year')}
                 </h1>
               </div>
 
@@ -1787,6 +1834,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
         enEpisodeUrl={isFullReading && !error ? data?.media?.en?.episodeUrl : undefined}
         mlEpisodeUrl={isFullReading && !error ? data?.media?.ml?.episodeUrl : undefined}
         hiEpisodeUrl={isFullReading && !error ? (data?.media?.hi?.episodeUrl ?? undefined) : undefined}
+        esEpisodeUrl={isFullReading && !error ? (data?.media?.es?.episodeUrl ?? undefined) : undefined}
       />
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}
@@ -1826,7 +1874,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       {isFullReading && showFloatingAudio && data && (
         <FloatingAudioControls
           day={data.day}
-          languageLabel={lang === 'ml' ? 'Malayalam' : lang === 'hi' ? 'Hindi' : 'English'}
+          languageLabel={lang === 'ml' ? 'Malayalam' : lang === 'hi' ? 'Hindi' : lang === 'es' ? 'Spanish' : 'English'}
           isPlaying={isPlaying}
           currentTime={currentTime}
           duration={duration}

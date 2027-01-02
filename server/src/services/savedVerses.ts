@@ -2,7 +2,7 @@ import pool from '../db/pool.js';
 
 export interface SavedVerseInput {
   dayNumber: number;
-  lang: 'en' | 'ml' | 'hi';
+  lang: 'en' | 'ml' | 'hi' | 'es';
   bookId: string;
   bookName: string;
   chapter: number;
@@ -16,7 +16,7 @@ export interface SavedVerseInput {
 export interface SavedVerseRow {
   id: number;
   dayNumber: number;
-  lang: 'en' | 'ml' | 'hi';
+  lang: 'en' | 'ml' | 'hi' | 'es';
   bookId: string;
   bookName: string;
   chapter: number;
@@ -32,7 +32,7 @@ function mapRow(row: any): SavedVerseRow {
   return {
     id: Number(row.id),
     dayNumber: Number(row.day_number),
-    lang: row.lang === 'ml' ? 'ml' : row.lang === 'hi' ? 'hi' : 'en',
+    lang: row.lang === 'ml' ? 'ml' : row.lang === 'hi' ? 'hi' : row.lang === 'es' ? 'es' : 'en',
     bookId: String(row.book_id),
     bookName: String(row.book_name),
     chapter: Number(row.chapter),
@@ -54,7 +54,7 @@ export function validateSavedVerseInput(raw: unknown): SavedVerseInput | null {
   const chapter = Number(v.chapter);
   const verseStart = Number(v.verseStart);
   const verseEnd = Number(v.verseEnd);
-  const lang = v.lang === 'ml' ? 'ml' : v.lang === 'hi' ? 'hi' : v.lang === 'en' ? 'en' : null;
+  const lang = v.lang === 'ml' ? 'ml' : v.lang === 'hi' ? 'hi' : v.lang === 'es' ? 'es' : v.lang === 'en' ? 'en' : null;
   const bookId = typeof v.bookId === 'string' ? v.bookId.trim() : '';
   const bookName = typeof v.bookName === 'string' ? v.bookName.trim() : '';
   const reference = typeof v.reference === 'string' ? v.reference.trim() : '';

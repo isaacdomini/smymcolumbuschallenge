@@ -520,7 +520,7 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
     id SERIAL PRIMARY KEY,
     user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 365),
-    lang VARCHAR(5) NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ml', 'hi')),
+    lang VARCHAR(5) NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ml', 'hi', 'es')),
     book_id VARCHAR(64) NOT NULL,
     book_name VARCHAR(120) NOT NULL,
     chapter INTEGER NOT NULL CHECK (chapter >= 1),
@@ -534,40 +534,45 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
   )`,
   `DO $$
   DECLARE
+    tbl TEXT;
     con RECORD;
-    has_hi_check BOOLEAN := FALSE;
+    has_es_check BOOLEAN;
   BEGIN
-    SELECT EXISTS (
-      SELECT 1
-      FROM pg_constraint c
-      JOIN pg_class t ON t.oid = c.conrelid
-      JOIN pg_namespace n ON n.oid = t.relnamespace
-      WHERE n.nspname = current_schema()
-        AND t.relname = 'saved_verses'
-        AND c.contype = 'c'
-        AND pg_get_constraintdef(c.oid) ILIKE '%lang%'
-        AND pg_get_constraintdef(c.oid) LIKE '%''hi''%'
-    ) INTO has_hi_check;
-
-    IF NOT has_hi_check THEN
-      FOR con IN
-        SELECT c.conname
+    FOREACH tbl IN ARRAY ARRAY['saved_verses', 'biy_media_episodes'] LOOP
+      SELECT EXISTS (
+        SELECT 1
         FROM pg_constraint c
         JOIN pg_class t ON t.oid = c.conrelid
         JOIN pg_namespace n ON n.oid = t.relnamespace
         WHERE n.nspname = current_schema()
-          AND t.relname = 'saved_verses'
+          AND t.relname = tbl
           AND c.contype = 'c'
           AND pg_get_constraintdef(c.oid) ILIKE '%lang%'
-      LOOP
-        EXECUTE format('ALTER TABLE %I.%I DROP CONSTRAINT %I', current_schema(), 'saved_verses', con.conname);
-      END LOOP;
-      EXECUTE format(
-        'ALTER TABLE %I.%I ADD CONSTRAINT saved_verses_lang_check CHECK (lang IN (''en'', ''ml'', ''hi''))',
-        current_schema(),
-        'saved_verses'
-      );
-    END IF;
+          AND pg_get_constraintdef(c.oid) LIKE '%''hi''%'
+          AND pg_get_constraintdef(c.oid) LIKE '%''es''%'
+      ) INTO has_es_check;
+
+      IF NOT has_es_check THEN
+        FOR con IN
+          SELECT c.conname
+          FROM pg_constraint c
+          JOIN pg_class t ON t.oid = c.conrelid
+          JOIN pg_namespace n ON n.oid = t.relnamespace
+          WHERE n.nspname = current_schema()
+            AND t.relname = tbl
+            AND c.contype = 'c'
+            AND pg_get_constraintdef(c.oid) ILIKE '%lang%'
+        LOOP
+          EXECUTE format('ALTER TABLE %I.%I DROP CONSTRAINT %I', current_schema(), tbl, con.conname);
+        END LOOP;
+        EXECUTE format(
+          'ALTER TABLE %I.%I ADD CONSTRAINT %I CHECK (lang IN (''en'', ''ml'', ''hi'', ''es''))',
+          current_schema(),
+          tbl,
+          tbl || '_lang_check'
+        );
+      END IF;
+    END LOOP;
   END $$`,
   `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_created ON saved_verses (user_id, created_at DESC)`,
   `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_day ON saved_verses (user_id, day_number)`,
@@ -575,7 +580,7 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
   // Dynamically synced Bible in a Year media episodes (e.g. Hindi daily Fireside + YouTube feeds).
   // Kept in Postgres so YouTube's rolling 15-item Atom feed never drops older days across restarts.
   `CREATE TABLE IF NOT EXISTS biy_media_episodes (
-    lang VARCHAR(5) NOT NULL CHECK (lang IN ('en', 'ml', 'hi')),
+    lang VARCHAR(5) NOT NULL CHECK (lang IN ('en', 'ml', 'hi', 'es')),
     day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 365),
     audio_url TEXT,
     episode_url TEXT,
