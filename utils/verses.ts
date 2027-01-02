@@ -1,4 +1,4 @@
-export type VerseLang = 'en' | 'ml' | 'hi';
+export type VerseLang = 'en' | 'ml' | 'hi' | 'es';
 
 export interface SelectedVerse {
   dayNumber: number;

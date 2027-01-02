@@ -32,6 +32,7 @@ const BibleReadingAnnouncement: React.FC<BibleReadingAnnouncementProps> = ({ lan
   const started = today >= '2027-01-01';
   const ml = lang === 'ml';
   const hi = lang === 'hi';
+  const es = lang === 'es';
 
   return (
     <section
@@ -41,7 +42,7 @@ const BibleReadingAnnouncement: React.FC<BibleReadingAnnouncementProps> = ({ lan
     >
       <div>
         <h2 className="text-lg font-bold text-yellow-400">
-          {ml ? 'ഒരു വർഷം കൊണ്ട് ബൈബിൾ വായിക്കാം' : hi ? 'हमारे साथ एक वर्ष में बाइबिल पढ़ें' : 'Read the Bible in a Year with us'}
+          {ml ? 'ഒരു വർഷം കൊണ്ട് ബൈബിൾ വായിക്കാം' : hi ? 'हमारे साथ एक वर्ष में बाइबिल पढ़ें' : es ? 'Lee la Biblia en un Año con nosotros' : 'Read the Bible in a Year with us'}
         </h2>
         <p className="mt-1 text-sm sm:text-base text-gray-200">
           {ml
@@ -52,14 +53,20 @@ const BibleReadingAnnouncement: React.FC<BibleReadingAnnouncementProps> = ({ lan
               ? (started
                 ? 'दैनिक बाइबिल पाठ 1 जनवरी को शुरू हो चुके हैं। '
                 : 'दैनिक बाइबिल पाठ 1 जनवरी से शुरू होंगे। ')
-              : (started
-                ? 'Daily Bible readings started on January 1. '
-                : 'Daily Bible readings start on January 1. ')}
+              : es
+                ? (started
+                  ? 'Las lecturas diarias comenzaron el 1 de enero. '
+                  : 'Las lecturas diarias comienzan el 1 de enero. ')
+                : (started
+                  ? 'Daily Bible readings started on January 1. '
+                  : 'Daily Bible readings start on January 1. ')}
           {ml
             ? 'ഞങ്ങളോടൊപ്പം എല്ലാ ദിവസവും വായിക്കുക, ഈ ആപ്പ് എല്ലാവരുമായും പങ്കിടുക.'
             : hi
               ? 'हर दिन हमारे साथ पढ़ें और Selah को सभी के साथ साझा करें!'
-              : 'Follow along with us every day, and share Selah with everyone you know!'}
+              : es
+                ? 'Acompáñanos cada día y comparte Selah con todos.'
+                : 'Follow along with us every day, and share Selah with everyone you know!'}
         </p>
       </div>
       <div className="shrink-0">
