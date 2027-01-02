@@ -48,6 +48,7 @@ export interface DailyReadingResponse {
   media?: {
     en: { audioUrl: string; episodeUrl: string; youtubeUrl: string; title: string } | null;
     ml: { audioUrl: string; episodeUrl: string; youtubeId: string; youtubeUrl: string; title: string } | null;
+    hi?: { audioUrl: string | null; episodeUrl: string | null; youtubeId: string | null; youtubeUrl: string | null; title: string } | null;
   } | null;
 }
 

@@ -872,9 +872,9 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
   // Lock-screen / notification controls for the Bible in a Year audio.
   const activeMedia = data?.media
-    ? (lang === 'ml' ? data.media.ml : lang === 'en' ? data.media.en : null)
+    ? (lang === 'ml' ? data.media.ml : lang === 'hi' ? (data.media.hi ?? null) : data.media.en)
     : null;
-  const mediaActive = hasStartedAudio && !!data && !!activeMedia;
+  const mediaActive = hasStartedAudio && !!data && !!activeMedia?.audioUrl;
   const mediaTitle = data
     ? (activeMedia?.title || `Day ${data.day} — Bible in a Year`)
     : '';
@@ -903,7 +903,11 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     try {
       session.metadata = new MediaMetadata({
         title,
-        artist: lang === 'ml' ? 'Fr. Daniel Poovannathil · BIY India' : 'Fr. Mike Schmitz · Ascension',
+        artist: lang === 'ml'
+          ? 'Fr. Daniel Poovannathil · BIY India'
+          : lang === 'hi'
+            ? 'Fr. Jacob Arimpur · BIY India'
+            : 'Fr. Mike Schmitz · Ascension',
         album: 'Selah — Bible in a Year',
         artwork: [
           { src: `${origin}/icons/icon-192.webp`, sizes: '192x192', type: 'image/webp' },
@@ -976,7 +980,11 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   const showFloatingAudio = isPlaying || (hasStartedAudio && pausedFromFloating);
 
   const nativeTrackUrl = activeMedia?.audioUrl ?? null;
-  const nativeArtist = lang === 'ml' ? 'Fr. Daniel Poovannathil · BIY India' : 'Fr. Mike Schmitz · Ascension';
+  const nativeArtist = lang === 'ml'
+    ? 'Fr. Daniel Poovannathil · BIY India'
+    : lang === 'hi'
+      ? 'Fr. Jacob Arimpur · BIY India'
+      : 'Fr. Mike Schmitz · Ascension';
 
   // Load the current day's episode into the native player once playback has been requested.
   useEffect(() => {
@@ -1312,9 +1320,9 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
             </div>
 
       {data && !error && activeMedia && (
-        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
-          <h2 lang={lang} className={`text-lg font-bold text-yellow-400 mb-4 ${ml ? 'leading-relaxed' : ''}`}>
-            {ml ? 'കേൾക്കുക & കാണുക' : 'Listen & Watch'}
+        <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : hi ? 'सुनें और देखें' : 'Listen and watch'}>
+          <h2 lang={lang} className={`text-lg font-bold text-yellow-400 mb-4 ${indic ? 'leading-relaxed' : ''}`}>
+            {ml ? 'കേൾക്കുക & കാണുക' : hi ? 'सुनें और देखें' : 'Listen & Watch'}
           </h2>
 
           {lang === 'en' && data.media.en && (
@@ -1410,6 +1418,64 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               >
                 Open on YouTube
               </a>
+            </div>
+          )}
+
+          {lang === 'hi' && data.media.hi && (
+            <div className="space-y-4">
+              {data.media.hi.audioUrl && (useNativeAudio ? (
+                <NativeAudioControls
+                  isPlaying={isPlaying}
+                  currentTime={currentTime}
+                  duration={duration}
+                  onTogglePlay={toggleFloatingPlay}
+                  onSeekBy={seekAudioBy}
+                  onSeekTo={seekAudioTo}
+                />
+              ) : (
+                <audio
+                  ref={audioRef}
+                  key={`hi-audio-${data.day}`}
+                  controls
+                  preload="none"
+                  className="w-full"
+                  src={data.media.hi.audioUrl}
+                  onPlay={onAudioPlay}
+                  onPlaying={onAudioPlay}
+                  onPause={onAudioPause}
+                  onEnded={onAudioEnded}
+                  onTimeUpdate={onAudioTime}
+                  onLoadedMetadata={onAudioTime}
+                  onDurationChange={onAudioTime}
+                  onError={onAudioEnded}
+                >
+                  Your browser does not support audio playback.
+                </audio>
+              ))}
+              {data.media.hi.youtubeId && (
+                <div className="relative w-full overflow-hidden rounded-lg bg-black" style={{ paddingTop: '56.25%' }}>
+                  <iframe
+                    key={`hi-video-${data.day}`}
+                    className="absolute inset-0 h-full w-full"
+                    src={`https://www.youtube-nocookie.com/embed/${data.media.hi.youtubeId}`}
+                    title={data.media.hi.title || 'The Bible in a Year – हिन्दी'}
+                    loading="lazy"
+                    allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                    allowFullScreen
+                    referrerPolicy="strict-origin-when-cross-origin"
+                  />
+                </div>
+              )}
+              {data.media.hi.youtubeUrl && (
+                <a
+                  href={data.media.hi.youtubeUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex text-sm text-yellow-400 hover:underline"
+                >
+                  Open on YouTube
+                </a>
+              )}
             </div>
           )}
         </section>
@@ -1720,6 +1786,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       <AttributionFooter
         enEpisodeUrl={isFullReading && !error ? data?.media?.en?.episodeUrl : undefined}
         mlEpisodeUrl={isFullReading && !error ? data?.media?.ml?.episodeUrl : undefined}
+        hiEpisodeUrl={isFullReading && !error ? (data?.media?.hi?.episodeUrl ?? undefined) : undefined}
       />
 
       {authOpen && <AuthModal onClose={() => setAuthOpen(false)} />}

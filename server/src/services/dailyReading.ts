@@ -1,6 +1,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { getDynamicHindiMedia } from './hindiMediaFeed.js';
 
 // Bible in a Year (BIY) daily reading data.
 // The Bible JSON files live in server/data/bible and are only read on the
@@ -110,12 +111,21 @@ export interface MalayalamMedia {
   title: string;
 }
 
+export interface HindiMedia {
+  audioUrl: string | null;
+  episodeUrl: string | null;
+  youtubeId: string | null;
+  youtubeUrl: string | null;
+  title: string;
+}
+
 export interface DayMedia {
   en: EnglishMedia | null;
   ml: MalayalamMedia | null;
+  hi: HindiMedia | null;
 }
 
-let mediaLookup: Record<string, { en?: MediaSourceEntry; ml?: MediaSourceEntry }> | null = null;
+let mediaLookup: Record<string, { en?: MediaSourceEntry; ml?: MediaSourceEntry; hi?: MediaSourceEntry }> | null = null;
 
 function loadMedia() {
   if (!mediaLookup) {
@@ -165,12 +175,21 @@ function mediaForDay(day: number): DayMedia {
   const entry = loadMedia()[String(day)];
   const en = entry?.en;
   const ml = entry?.ml;
+  const hiStatic = entry?.hi;
+  const hiDynamic = getDynamicHindiMedia(day);
   const enAudio = en ? httpsUrl(en.audioUrl) : null;
   const enEpisode = en ? httpsUrl(en.episodeUrl) : null;
   const enVideoId = en ? youtubeIdFrom(en) : null;
   const mlAudio = ml ? httpsUrl(ml.audioUrl) : null;
   const mlEpisode = ml ? httpsUrl(ml.episodeUrl) : null;
   const mlVideoId = ml ? youtubeIdFrom(ml) : null;
+  const hiAudio = httpsUrl(hiDynamic?.audioUrl) ?? (hiStatic ? httpsUrl(hiStatic.audioUrl) : null);
+  const hiEpisode = httpsUrl(hiDynamic?.episodeUrl) ?? (hiStatic ? httpsUrl(hiStatic.episodeUrl) : null);
+  const hiVideoId = (hiDynamic?.youtubeId && YOUTUBE_ID.test(hiDynamic.youtubeId) ? hiDynamic.youtubeId : null)
+    ?? (hiStatic ? youtubeIdFrom(hiStatic) : null);
+  const hiTitle = typeof hiDynamic?.title === 'string' && hiDynamic.title
+    ? hiDynamic.title
+    : (typeof hiStatic?.title === 'string' ? hiStatic.title : '');
   return {
     en: en && enAudio && enEpisode && enVideoId ? {
       audioUrl: enAudio,
@@ -184,6 +203,13 @@ function mediaForDay(day: number): DayMedia {
       youtubeId: mlVideoId,
       youtubeUrl: `https://www.youtube.com/watch?v=${mlVideoId}`,
       title: typeof ml.title === 'string' ? ml.title : '',
+    } : null,
+    hi: hiAudio || hiVideoId ? {
+      audioUrl: hiAudio,
+      episodeUrl: hiEpisode,
+      youtubeId: hiVideoId,
+      youtubeUrl: hiVideoId ? `https://www.youtube.com/watch?v=${hiVideoId}` : null,
+      title: hiTitle,
     } : null,
   };
 }

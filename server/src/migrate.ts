@@ -570,7 +570,21 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
     END IF;
   END $$`,
   `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_created ON saved_verses (user_id, created_at DESC)`,
-  `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_day ON saved_verses (user_id, day_number)`
+  `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_day ON saved_verses (user_id, day_number)`,
+
+  // Dynamically synced Bible in a Year media episodes (e.g. Hindi daily Fireside + YouTube feeds).
+  // Kept in Postgres so YouTube's rolling 15-item Atom feed never drops older days across restarts.
+  `CREATE TABLE IF NOT EXISTS biy_media_episodes (
+    lang VARCHAR(5) NOT NULL CHECK (lang IN ('en', 'ml', 'hi')),
+    day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 365),
+    audio_url TEXT,
+    episode_url TEXT,
+    youtube_id VARCHAR(16),
+    youtube_url TEXT,
+    title TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (lang, day_number)
+  )`
 ];
 
 async function runMigrations() {
