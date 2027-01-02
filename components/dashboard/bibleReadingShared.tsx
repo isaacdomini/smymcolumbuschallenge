@@ -7,9 +7,10 @@ import {
   makeVerseSelectionKey,
 } from '../../utils/verses';
 
-export type Lang = 'en' | 'ml';
+export type Lang = 'en' | 'ml' | 'hi';
+export type Version = 'nrsvue' | 'poc' | 'hindi';
 
-export interface Localized { en: string; ml: string }
+export interface Localized { en: string; ml: string; hi?: string }
 export interface Verse { verse: number; text: string; headings?: string[] }
 export interface PassageChapter { chapter: number; is_full_chapter: boolean; verses: Verse[] }
 export interface Passage { book_name: string; chapters: PassageChapter[] }
@@ -20,7 +21,16 @@ export interface Reading {
   label: Localized;
   is_narrative: boolean;
   is_connected_psalm: boolean;
-  passages: { nrsvue: Passage; poc: Passage };
+  passages: { nrsvue: Passage; poc: Passage; hindi?: Passage };
+}
+
+export function versionForLang(lang: Lang): Version {
+  return lang === 'ml' ? 'poc' : lang === 'hi' ? 'hindi' : 'nrsvue';
+}
+
+export function localizedText(loc: Localized | undefined | null, lang: Lang): string {
+  if (!loc) return '';
+  return loc[lang] || loc.en;
 }
 export interface DailyReadingResponse {
   day: number;
@@ -38,6 +48,7 @@ export interface DailyReadingResponse {
   media?: {
     en: { audioUrl: string; episodeUrl: string; youtubeUrl: string; title: string } | null;
     ml: { audioUrl: string; episodeUrl: string; youtubeId: string; youtubeUrl: string; title: string } | null;
+    hi?: { audioUrl: string | null; episodeUrl: string | null; youtubeId: string | null; youtubeUrl: string | null; title: string } | null;
   } | null;
 }
 
@@ -76,29 +87,42 @@ export function withDeviceTimeZone(url: string): string {
 }
 
 export const UI = {
-  dayOf: { en: (d: number, t: number) => `Day ${d} of ${t}`, ml: (d: number, t: number) => `ദിവസം ${d} / ${t}` },
-  preview: { en: 'Starts Jan 1, 2027 · Previewing Day 1', ml: '2027 ജനുവരി 1 മുതൽ · ദിവസം 1 പ്രിവ്യൂ' },
-  today: { en: 'Today', ml: 'ഇന്ന്' },
-  backToToday: { en: 'Back to today', ml: 'ഇന്നത്തെ വായനയിലേക്ക്' },
-  prev: { en: 'Previous day', ml: 'മുമ്പത്തെ ദിവസം' },
-  next: { en: 'Next day', ml: 'അടുത്ത ദിവസം' },
-  chapter: { en: 'Chapter', ml: 'അദ്ധ്യായം' },
-  error: { en: "Couldn't load today's reading.", ml: 'ഇന്നത്തെ വായന ലഭ്യമായില്ല.' },
-  retry: { en: 'Try again', ml: 'വീണ്ടും ശ്രമിക്കുക' },
-  narrative: { en: 'Narrative', ml: 'ചരിത്ര വിവരണം' },
+  dayOf: {
+    en: (d: number, t: number) => `Day ${d} of ${t}`,
+    ml: (d: number, t: number) => `ദിവസം ${d} / ${t}`,
+    hi: (d: number, t: number) => `दिन ${d} / ${t}`,
+  },
+  preview: {
+    en: 'Starts Jan 1, 2027 · Previewing Day 1',
+    ml: '2027 ജനുവരി 1 മുതൽ · ദിവസം 1 പ്രിവ്യൂ',
+    hi: '1 जनवरी 2027 से शुरू · दिन 1 पूर्वावलोकन',
+  },
+  today: { en: 'Today', ml: 'ഇന്ന്', hi: 'आज' },
+  backToToday: { en: 'Back to today', ml: 'ഇന്നത്തെ വായനയിലേക്ക്', hi: 'आज के पाठ पर लौटें' },
+  prev: { en: 'Previous day', ml: 'മുമ്പത്തെ ദിവസം', hi: 'पिछला दिन' },
+  next: { en: 'Next day', ml: 'അടുത്ത ദിവസം', hi: 'अगला दिन' },
+  chapter: { en: 'Chapter', ml: 'അദ്ധ്യായം', hi: 'अध्याय' },
+  error: {
+    en: "Couldn't load today's reading.",
+    ml: 'ഇന്നത്തെ വായന ലഭ്യമായില്ല.',
+    hi: 'आज का पाठ लोड नहीं हो सका।',
+  },
+  retry: { en: 'Try again', ml: 'വീണ്ടും ശ്രമിക്കുക', hi: 'फिर से प्रयास करें' },
+  narrative: { en: 'Narrative', ml: 'ചരിത്ര വിവരണം', hi: 'कथा' },
 };
 
 export function readStoredLang(): Lang {
   try {
     const v = localStorage.getItem(LANG_KEY);
-    if (v === 'ml' || v === 'en') return v;
+    if (v === 'ml' || v === 'hi' || v === 'en') return v;
   } catch { }
   return 'en';
 }
 
 export function formatDate(dateStr: string, lang: Lang): string {
   const [y, m, d] = dateStr.split('-').map(Number);
-  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(lang === 'ml' ? 'ml-IN' : 'en-US', {
+  const locale = lang === 'ml' ? 'ml-IN' : lang === 'hi' ? 'hi-IN' : 'en-US';
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString(locale, {
     weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', timeZone: 'UTC',
   });
 }
@@ -139,11 +163,12 @@ export const PassageView: React.FC<PassageViewProps> = ({
   onToggleVerse,
 }) => {
   const ml = lang === 'ml';
+  const hi = lang === 'hi';
   const showChapterHeadings = passage.chapters.length > 1;
   const interactive = !!onToggleVerse && dayNumber !== undefined && !!bookId;
 
   return (
-    <div lang={lang} className={`selah-reading-text ${ml ? 'is-ml' : ''}`}>
+    <div lang={lang} className={`selah-reading-text ${ml ? 'is-ml' : hi ? 'is-hi leading-relaxed' : ''}`}>
       {passage.chapters.map((ch, ci) => (
         <div key={`${ch.chapter}-${ci}`} className={ci > 0 ? 'mt-5' : ''}>
           {showChapterHeadings && (

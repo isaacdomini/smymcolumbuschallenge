@@ -28,6 +28,8 @@ const baseBookmark: SavedVerse = {
 describe('savedVersesHelpers', () => {
   it('validates local payloads against server limits', () => {
     assert.ok(validateBookmarkPayload(baseBookmark));
+    assert.ok(validateBookmarkPayload({ ...baseBookmark, lang: 'ml' }));
+    assert.ok(validateBookmarkPayload({ ...baseBookmark, lang: 'hi' }));
     assert.equal(validateBookmarkPayload({ ...baseBookmark, text: 'x'.repeat(MAX_BOOKMARK_TEXT_LENGTH + 1) }), null);
     assert.equal(validateBookmarkPayload({ ...baseBookmark, chapter: 1.5 }), null);
     assert.equal(validateBookmarkPayload({ ...baseBookmark, dayNumber: 366 }), null);

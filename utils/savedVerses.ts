@@ -43,7 +43,7 @@ function isValidLocalVerse(item: unknown): item is SavedVerse {
     typeof v.dayNumber === 'number' &&
     v.dayNumber >= 1 &&
     v.dayNumber <= 365 &&
-    (v.lang === 'en' || v.lang === 'ml') &&
+    (v.lang === 'en' || v.lang === 'ml' || v.lang === 'hi') &&
     typeof v.bookId === 'string' &&
     typeof v.bookName === 'string' &&
     typeof v.chapter === 'number' &&

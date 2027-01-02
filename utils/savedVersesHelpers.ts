@@ -12,7 +12,7 @@ export function validateBookmarkPayload(payload: BookmarkPayload): BookmarkPaylo
   const chapter = Number(payload.chapter);
   const verseStart = Number(payload.verseStart);
   const verseEnd = Number(payload.verseEnd);
-  const lang = payload.lang === 'ml' ? 'ml' : payload.lang === 'en' ? 'en' : null;
+  const lang = payload.lang === 'ml' ? 'ml' : payload.lang === 'hi' ? 'hi' : payload.lang === 'en' ? 'en' : null;
   const bookId = typeof payload.bookId === 'string' ? payload.bookId.trim() : '';
   const bookName = typeof payload.bookName === 'string' ? payload.bookName.trim() : '';
   const reference = typeof payload.reference === 'string' ? payload.reference.trim() : '';

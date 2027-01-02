@@ -1,4 +1,5 @@
 import cron from 'node-cron';
+import { loadCachedHindiMediaFromDb, refreshHindiMediaFeeds } from './services/hindiMediaFeed.js';
 import pool from './db/pool.js';
 import { sendPushNotification, sendBatchPushNotification } from './services/push.js';
 import { runDailyGameMaintenance } from './services/maintenance.js';
@@ -257,6 +258,16 @@ export const runDailyGameGenerationJob = async () => {
 export const initScheduler = () => {
     console.log('Initializing scheduler...');
 
+    // Load cached Hindi BIY media episodes and sync latest Fireside RSS + YouTube Atom feed on startup
+    loadCachedHindiMediaFromDb()
+        .then(() => refreshHindiMediaFeeds())
+        .then(({ rssCount, youtubeCount }) => {
+            console.log(`[HindiMedia] Synced ${rssCount} RSS episodes and ${youtubeCount} YouTube entries.`);
+        })
+        .catch(err => {
+            console.error('[HindiMedia] Startup sync failed:', err);
+        });
+
     // 1. Daily Maintenance Job at 12:01 AM EST
     // Ensures a game exists for today and pre-assigns words to users
     cron.schedule('1 0 * * *', async () => {
@@ -280,6 +291,11 @@ export const initScheduler = () => {
             await runHourlyReadingReminderJob();
         } catch (err) {
             console.error('[ReadingReminder] Error in hourly Bible in a Year reading reminder job:', err);
+        }
+        try {
+            await refreshHindiMediaFeeds();
+        } catch (err) {
+            console.error('[HindiMedia] Hourly sync failed:', err);
         }
     }, {
         scheduled: true,

@@ -520,7 +520,7 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
     id SERIAL PRIMARY KEY,
     user_id VARCHAR(255) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 365),
-    lang VARCHAR(5) NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ml')),
+    lang VARCHAR(5) NOT NULL DEFAULT 'en' CHECK (lang IN ('en', 'ml', 'hi')),
     book_id VARCHAR(64) NOT NULL,
     book_name VARCHAR(120) NOT NULL,
     chapter INTEGER NOT NULL CHECK (chapter >= 1),
@@ -532,8 +532,59 @@ CREATE TABLE IF NOT EXISTS user_message_dismissals (
     created_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (user_id, day_number, lang, book_id, chapter, verse_start, verse_end)
   )`,
+  `DO $$
+  DECLARE
+    con RECORD;
+    has_hi_check BOOLEAN := FALSE;
+  BEGIN
+    SELECT EXISTS (
+      SELECT 1
+      FROM pg_constraint c
+      JOIN pg_class t ON t.oid = c.conrelid
+      JOIN pg_namespace n ON n.oid = t.relnamespace
+      WHERE n.nspname = current_schema()
+        AND t.relname = 'saved_verses'
+        AND c.contype = 'c'
+        AND pg_get_constraintdef(c.oid) ILIKE '%lang%'
+        AND pg_get_constraintdef(c.oid) LIKE '%''hi''%'
+    ) INTO has_hi_check;
+
+    IF NOT has_hi_check THEN
+      FOR con IN
+        SELECT c.conname
+        FROM pg_constraint c
+        JOIN pg_class t ON t.oid = c.conrelid
+        JOIN pg_namespace n ON n.oid = t.relnamespace
+        WHERE n.nspname = current_schema()
+          AND t.relname = 'saved_verses'
+          AND c.contype = 'c'
+          AND pg_get_constraintdef(c.oid) ILIKE '%lang%'
+      LOOP
+        EXECUTE format('ALTER TABLE %I.%I DROP CONSTRAINT %I', current_schema(), 'saved_verses', con.conname);
+      END LOOP;
+      EXECUTE format(
+        'ALTER TABLE %I.%I ADD CONSTRAINT saved_verses_lang_check CHECK (lang IN (''en'', ''ml'', ''hi''))',
+        current_schema(),
+        'saved_verses'
+      );
+    END IF;
+  END $$`,
   `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_created ON saved_verses (user_id, created_at DESC)`,
-  `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_day ON saved_verses (user_id, day_number)`
+  `CREATE INDEX IF NOT EXISTS idx_saved_verses_user_day ON saved_verses (user_id, day_number)`,
+
+  // Dynamically synced Bible in a Year media episodes (e.g. Hindi daily Fireside + YouTube feeds).
+  // Kept in Postgres so YouTube's rolling 15-item Atom feed never drops older days across restarts.
+  `CREATE TABLE IF NOT EXISTS biy_media_episodes (
+    lang VARCHAR(5) NOT NULL CHECK (lang IN ('en', 'ml', 'hi')),
+    day_number INTEGER NOT NULL CHECK (day_number BETWEEN 1 AND 365),
+    audio_url TEXT,
+    episode_url TEXT,
+    youtube_id VARCHAR(16),
+    youtube_url TEXT,
+    title TEXT,
+    updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    PRIMARY KEY (lang, day_number)
+  )`
 ];
 
 async function runMigrations() {

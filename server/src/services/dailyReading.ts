@@ -1,15 +1,16 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { getDynamicHindiMedia } from './hindiMediaFeed.js';
 
 // Bible in a Year (BIY) daily reading data.
 // The Bible JSON files live in server/data/bible and are only read on the
 // server, so none of the ~23 MB ends up in the client bundle.
 
-type Lang = 'en' | 'ml';
-type Version = 'nrsvue' | 'poc';
+type Lang = 'en' | 'ml' | 'hi';
+type Version = 'nrsvue' | 'poc' | 'hindi';
 
-interface Localized { en: string; ml: string }
+interface Localized { en: string; ml: string; hi?: string }
 interface Range { chapter: number; verse_start: number | null; verse_end: number | null }
 interface PlanReading {
   slot: string;
@@ -75,7 +76,11 @@ function loadPlan() {
 
 function loadBible(version: Version): Map<string, Book> {
   if (!bibles[version]) {
-    const file = version === 'poc' ? 'poc-bible-catholic.json' : 'nrsvue-bible-catholic.json';
+    const file = version === 'poc'
+      ? 'poc-bible-catholic.json'
+      : version === 'hindi'
+        ? 'hindi-bible-catholic.json'
+        : 'nrsvue-bible-catholic.json';
     const data = JSON.parse(fs.readFileSync(path.join(dataDir(), file), 'utf8')) as { books: Book[] };
     bibles[version] = new Map(data.books.map(b => [b.id, b]));
   }
@@ -106,12 +111,21 @@ export interface MalayalamMedia {
   title: string;
 }
 
+export interface HindiMedia {
+  audioUrl: string | null;
+  episodeUrl: string | null;
+  youtubeId: string | null;
+  youtubeUrl: string | null;
+  title: string;
+}
+
 export interface DayMedia {
   en: EnglishMedia | null;
   ml: MalayalamMedia | null;
+  hi: HindiMedia | null;
 }
 
-let mediaLookup: Record<string, { en?: MediaSourceEntry; ml?: MediaSourceEntry }> | null = null;
+let mediaLookup: Record<string, { en?: MediaSourceEntry; ml?: MediaSourceEntry; hi?: MediaSourceEntry }> | null = null;
 
 function loadMedia() {
   if (!mediaLookup) {
@@ -161,12 +175,21 @@ function mediaForDay(day: number): DayMedia {
   const entry = loadMedia()[String(day)];
   const en = entry?.en;
   const ml = entry?.ml;
+  const hiStatic = entry?.hi;
+  const hiDynamic = getDynamicHindiMedia(day);
   const enAudio = en ? httpsUrl(en.audioUrl) : null;
   const enEpisode = en ? httpsUrl(en.episodeUrl) : null;
   const enVideoId = en ? youtubeIdFrom(en) : null;
   const mlAudio = ml ? httpsUrl(ml.audioUrl) : null;
   const mlEpisode = ml ? httpsUrl(ml.episodeUrl) : null;
   const mlVideoId = ml ? youtubeIdFrom(ml) : null;
+  const hiAudio = httpsUrl(hiDynamic?.audioUrl) ?? (hiStatic ? httpsUrl(hiStatic.audioUrl) : null);
+  const hiEpisode = httpsUrl(hiDynamic?.episodeUrl) ?? (hiStatic ? httpsUrl(hiStatic.episodeUrl) : null);
+  const hiVideoId = (hiDynamic?.youtubeId && YOUTUBE_ID.test(hiDynamic.youtubeId) ? hiDynamic.youtubeId : null)
+    ?? (hiStatic ? youtubeIdFrom(hiStatic) : null);
+  const hiTitle = typeof hiDynamic?.title === 'string' && hiDynamic.title
+    ? hiDynamic.title
+    : (typeof hiStatic?.title === 'string' ? hiStatic.title : '');
   return {
     en: en && enAudio && enEpisode && enVideoId ? {
       audioUrl: enAudio,
@@ -180,6 +203,13 @@ function mediaForDay(day: number): DayMedia {
       youtubeId: mlVideoId,
       youtubeUrl: `https://www.youtube.com/watch?v=${mlVideoId}`,
       title: typeof ml.title === 'string' ? ml.title : '',
+    } : null,
+    hi: hiAudio || hiVideoId ? {
+      audioUrl: hiAudio,
+      episodeUrl: hiEpisode,
+      youtubeId: hiVideoId,
+      youtubeUrl: hiVideoId ? `https://www.youtube.com/watch?v=${hiVideoId}` : null,
+      title: hiTitle,
     } : null,
   };
 }
@@ -251,7 +281,7 @@ function dateForDay(day: number, today: string, isPreview: boolean): string {
 // --- Resolution -----------------------------------------------------------
 
 function resolveReading(reading: PlanReading) {
-  const versions: Version[] = ['nrsvue', 'poc'];
+  const versions: Version[] = ['nrsvue', 'poc', 'hindi'];
   const passages: Record<string, any> = {};
   for (const version of versions) {
     const ranges = reading.overrides?.[version] ?? reading.ranges;
@@ -272,7 +302,8 @@ function resolveReading(reading: PlanReading) {
         verses,
       });
     }
-    passages[version] = { book_name: book?.name ?? reading.book_name[version === 'poc' ? 'ml' : 'en'], chapters };
+    const fallbackLang: Lang = version === 'poc' ? 'ml' : version === 'hindi' ? 'hi' : 'en';
+    passages[version] = { book_name: book?.name ?? reading.book_name[fallbackLang] ?? reading.book_name.en, chapters };
   }
   return {
     slot: reading.slot,
@@ -329,7 +360,7 @@ export function getDailyReading(requestedDay: number | null, now: Date = new Dat
   };
 }
 
-export interface ScheduleTitle { day: number; en: string; ml: string }
+export interface ScheduleTitle { day: number; en: string; ml: string; hi: string }
 
 let scheduleTitles: ScheduleTitle[] | null = null;
 
@@ -339,7 +370,7 @@ export function getScheduleTitles(): ScheduleTitle[] {
     const p = loadPlan();
     scheduleTitles = p.days.map(d => {
       const labels = (lang: Lang) => d.readings.map(r => r.label?.[lang]).filter(Boolean).slice(0, 3).join(', ');
-      return { day: d.day, en: labels('en'), ml: labels('ml') };
+      return { day: d.day, en: labels('en'), ml: labels('ml'), hi: labels('hi') || labels('en') };
     });
   }
   return scheduleTitles;

@@ -31,6 +31,7 @@ const BibleReadingAnnouncement: React.FC<BibleReadingAnnouncementProps> = ({ lan
 
   const started = today >= '2027-01-01';
   const ml = lang === 'ml';
+  const hi = lang === 'hi';
 
   return (
     <section
@@ -40,19 +41,25 @@ const BibleReadingAnnouncement: React.FC<BibleReadingAnnouncementProps> = ({ lan
     >
       <div>
         <h2 className="text-lg font-bold text-yellow-400">
-          {ml ? 'ഒരു വർഷം കൊണ്ട് ബൈബിൾ വായിക്കാം' : 'Read the Bible in a Year with us'}
+          {ml ? 'ഒരു വർഷം കൊണ്ട് ബൈബിൾ വായിക്കാം' : hi ? 'हमारे साथ एक वर्ष में बाइबिल पढ़ें' : 'Read the Bible in a Year with us'}
         </h2>
         <p className="mt-1 text-sm sm:text-base text-gray-200">
           {ml
             ? (started
               ? 'ദിവസേനയുള്ള ബൈബിൾ വായന ജനുവരി 1-ന് ആരംഭിച്ചു. '
               : 'ദിവസേനയുള്ള ബൈബിൾ വായന ജനുവരി 1-ന് ആരംഭിക്കും. ')
-            : (started
-              ? 'Daily Bible readings started on January 1. '
-              : 'Daily Bible readings start on January 1. ')}
+            : hi
+              ? (started
+                ? 'दैनिक बाइबिल पाठ 1 जनवरी को शुरू हो चुके हैं। '
+                : 'दैनिक बाइबिल पाठ 1 जनवरी से शुरू होंगे। ')
+              : (started
+                ? 'Daily Bible readings started on January 1. '
+                : 'Daily Bible readings start on January 1. ')}
           {ml
             ? 'ഞങ്ങളോടൊപ്പം എല്ലാ ദിവസവും വായിക്കുക, ഈ ആപ്പ് എല്ലാവരുമായും പങ്കിടുക.'
-            : 'Follow along with us every day, and share Selah with everyone you know!'}
+            : hi
+              ? 'हर दिन हमारे साथ पढ़ें और Selah को सभी के साथ साझा करें!'
+              : 'Follow along with us every day, and share Selah with everyone you know!'}
         </p>
       </div>
       <div className="shrink-0">
