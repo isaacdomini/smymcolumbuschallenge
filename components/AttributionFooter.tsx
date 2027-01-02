@@ -46,6 +46,18 @@ const AttributionFooter: React.FC<AttributionFooterProps> = ({ enEpisodeUrl, mlE
         BIY India
       </a>
     </p>
+    <p>
+      <span className="italic">Hindi Bible (Catholic Edition)</span>
+      {' · '}
+      <a
+        href="https://www.jayesu.com/HindiBible/mainpage.htm"
+        target="_blank"
+        rel="noopener noreferrer"
+        className="hover:text-gray-300 underline-offset-2 hover:underline"
+      >
+        jayesu.com
+      </a>
+    </p>
   </footer>
 );
 

@@ -155,6 +155,11 @@ const SavedVersesPage: React.FC<SavedVersesPageProps> = ({ navigate }) => {
                       മലയാളം
                     </span>
                   )}
+                  {bookmark.lang === 'hi' && (
+                    <span lang="hi" className="rounded-md bg-yellow-500/15 px-2 py-0.5 text-xs font-semibold text-yellow-300">
+                      हिन्दी
+                    </span>
+                  )}
                 </div>
                 {bookmark.createdAt && (
                   <span className="text-xs text-gray-400">{formatSavedDate(bookmark.createdAt)}</span>

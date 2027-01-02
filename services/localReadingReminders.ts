@@ -35,7 +35,7 @@ const ID_BASE = 20000000;
 const ID_RANGE_END = 220000000;
 
 type Slot = 'morning' | 'evening';
-type Titles = Record<string, { en: string; ml: string }>;
+type Titles = Record<string, { en: string; ml: string; hi?: string }>;
 
 export function isLocalReadingRemindersAvailable(): boolean {
   try {
@@ -73,7 +73,7 @@ async function loadTitles(): Promise<Titles> {
       if (Array.isArray(json.titles)) {
         const titles: Titles = {};
         for (const t of json.titles) {
-          if (t && Number.isInteger(t.day)) titles[String(t.day)] = { en: t.en || '', ml: t.ml || '' };
+          if (t && Number.isInteger(t.day)) titles[String(t.day)] = { en: t.en || '', ml: t.ml || '', hi: t.hi || '' };
         }
         try { await storage.set(TITLES_KEY, JSON.stringify(titles)); } catch { }
         return titles;
@@ -81,14 +81,6 @@ async function loadTitles(): Promise<Titles> {
     }
   } catch { }
   return cached;
-}
-
-function storedLang(): 'en' | 'ml' {
-  try {
-    return localStorage.getItem('smym-biy-language') === 'ml' ? 'ml' : 'en';
-  } catch {
-    return 'en';
-  }
 }
 
 interface ScheduleInputs {
@@ -158,7 +150,6 @@ async function cancelScheduledReminders(): Promise<void> {
 }
 
 function buildNotifications(inputs: ScheduleInputs, titles: Titles, now: Date) {
-  const lang = storedLang();
   const notifications: any[] = [];
   if (!inputs.enabled) return notifications;
 
@@ -176,7 +167,7 @@ function buildNotifications(inputs: ScheduleInputs, titles: Titles, now: Date) {
     const day = planDayForLocalDate(dateStr);
     const targetCycle = Math.max(Number(PLAN_START.slice(0, 4)), Number(dateStr.slice(0, 4)));
     if (inputs.loggedIn && targetCycle === currentCycle && inputs.completedDays.has(day)) continue;
-    const summary = titles[String(day)]?.[lang] || '';
+    const summary = titles[String(day)]?.en || '';
 
     for (const { slot, hour } of slots) {
       if (hour === null || !Number.isInteger(hour) || hour < 0 || hour > 23) continue;

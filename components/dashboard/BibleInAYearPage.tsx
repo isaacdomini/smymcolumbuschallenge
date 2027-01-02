@@ -18,7 +18,7 @@ import {
 import AuthModal from '../auth/AuthModal';
 import AttributionFooter from '../AttributionFooter';
 import {
-  API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, deviceTimeZone, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
+  API_BASE_URL, DailyReadingResponse, Lang, PassageView, UI, deviceTimeZone, formatDate, localizedText, readStoredLang, todayOnDevice, versionForLang, withDeviceTimeZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
 import BibleReadingAnnouncement from './BibleReadingAnnouncement';
@@ -89,12 +89,12 @@ function langFromLocation(locationPath?: string): Lang | null {
   const { search } = readLocationParts(locationPath);
   if (!search) return null;
   const raw = new URLSearchParams(search).get('lang');
-  return raw === 'en' || raw === 'ml' ? raw : null;
+  return raw === 'en' || raw === 'ml' || raw === 'hi' ? raw : null;
 }
 
 function getReadingExcerpt(data: DailyReadingResponse | null, lang: Lang): string {
   if (!data || data.readings.length === 0) return '';
-  const version = lang === 'ml' ? 'poc' : 'nrsvue';
+  const version = versionForLang(lang);
   const first = data.readings[0].passages[version];
   const verses = first?.chapters?.flatMap(ch => ch.verses) ?? [];
   const text = verses.slice(0, 2).map(v => v.text.replace(/\s*\n\s*/g, ' ')).join(' ');
@@ -722,8 +722,10 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     };
   }, [isFullReading, readingBufferReady, user, progressLoadedFor, currentDay, loading, error, readingCount, lang, markDayCompleted]);
 
-  const version = lang === 'ml' ? 'poc' : 'nrsvue';
+  const version = versionForLang(lang);
   const ml = lang === 'ml';
+  const hi = lang === 'hi';
+  const indic = ml || hi;
   const completedSet = useMemo(() => new Set(completedDays), [completedDays]);
   const currentDayDone = !!data && completedSet.has(data.day);
   const totalDays = data?.total_days ?? 365;
@@ -869,9 +871,12 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
 
   // Lock-screen / notification controls for the Bible in a Year audio.
-  const mediaActive = hasStartedAudio && !!data && !!(lang === 'ml' ? data.media?.ml : data.media?.en);
+  const activeMedia = data?.media
+    ? (lang === 'ml' ? data.media.ml : lang === 'en' ? data.media.en : null)
+    : null;
+  const mediaActive = hasStartedAudio && !!data && !!activeMedia;
   const mediaTitle = data
-    ? ((lang === 'ml' ? data.media?.ml?.title : data.media?.en?.title) || `Day ${data.day} — Bible in a Year`)
+    ? (activeMedia?.title || `Day ${data.day} — Bible in a Year`)
     : '';
   const mediaDay = data?.day ?? null;
 
@@ -970,7 +975,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
   const showFloatingAudio = isPlaying || (hasStartedAudio && pausedFromFloating);
 
-  const nativeTrackUrl = data?.media ? ((lang === 'ml' ? data.media.ml?.audioUrl : data.media.en?.audioUrl) ?? null) : null;
+  const nativeTrackUrl = activeMedia?.audioUrl ?? null;
   const nativeArtist = lang === 'ml' ? 'Fr. Daniel Poovannathil · BIY India' : 'Fr. Mike Schmitz · Ascension';
 
   // Load the current day's episode into the native player once playback has been requested.
@@ -1115,17 +1120,17 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
     : "Read Today's Full Reading";
 
   const languageToggle = (
-    <div className="selah-segmented flex bg-gray-900 border border-gray-600 rounded-lg p-0.5 shrink-0" role="group" aria-label="Language">
-      {(['en', 'ml'] as Lang[]).map(l => (
+    <div className="selah-segmented flex bg-gray-900 border border-gray-600 rounded-lg p-0.5 shrink-0 max-w-full" role="group" aria-label="Language">
+      {(['en', 'ml', 'hi'] as Lang[]).map(l => (
         <button
           key={l}
           type="button"
           onClick={() => chooseLang(l)}
           aria-pressed={lang === l}
           lang={l}
-          className={`selah-segmented-btn px-3 py-1.5 text-sm font-semibold rounded-md transition-colors ${lang === l ? 'selah-segmented-active bg-yellow-500 text-gray-900' : 'text-gray-300 hover:text-white'}`}
+          className={`selah-segmented-btn px-2 sm:px-3 py-1.5 text-xs sm:text-sm font-semibold whitespace-nowrap rounded-md transition-colors ${lang === l ? 'selah-segmented-active bg-yellow-500 text-gray-900' : 'text-gray-300 hover:text-white'}`}
         >
-          {l === 'en' ? 'English' : 'മലയാളം'}
+          {l === 'en' ? 'English' : l === 'ml' ? 'മലയാളം' : 'हिन्दी'}
         </button>
       ))}
     </div>
@@ -1251,7 +1256,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
   }, [selectionPayloads, savingVerse, isSelectionAllSaved, matchingBookmarks, removeBookmark, saveBookmark, clearVerseSelection]);
 
   const readingHeaderControls = (
-    <div className="flex items-center gap-2 shrink-0">
+    <div className="flex flex-wrap items-center gap-2 max-w-full">
       <ReadingDisplayControls />
       {languageToggle}
     </div>
@@ -1272,8 +1277,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                   <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold min-w-0">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
                   {readingHeaderControls}
                 </div>
-                <h1 lang={lang} className={`font-bold text-white ${ml ? 'text-2xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
-                  {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
+                <h1 lang={lang} className={`font-bold text-white ${indic ? 'text-2xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
+                  {data ? localizedText(data.title, lang) : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : hi ? 'एक वर्ष में बाइबिल' : 'The Bible in a Year')}
                 </h1>
               </div>
 
@@ -1289,10 +1294,10 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                   {data.period && (
                     <span
                       lang={lang}
-                      className={`text-sm font-semibold px-2.5 py-1 rounded-full border border-white/20 ${ml ? 'leading-relaxed' : ''}`}
+                      className={`text-sm font-semibold px-2.5 py-1 rounded-full border border-white/20 ${indic ? 'leading-relaxed' : ''}`}
                       style={{ backgroundColor: data.period.color, color: data.period.text_color }}
                     >
-                      {data.period.name[lang]}
+                      {localizedText(data.period.name, lang)}
                     </span>
                   )}
                   {data.is_preview && data.day === 1 && (
@@ -1306,7 +1311,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
               {data && user && <div className="mt-4">{completionButton()}</div>}
             </div>
 
-      {data && !error && data.media && (lang === 'ml' ? data.media.ml : data.media.en) && (
+      {data && !error && activeMedia && (
         <section className="selah-card bg-gray-800 rounded-lg border border-gray-700 p-5 sm:p-6" aria-label={ml ? 'കേൾക്കുക, കാണുക' : 'Listen and watch'}>
           <h2 lang={lang} className={`text-lg font-bold text-yellow-400 mb-4 ${ml ? 'leading-relaxed' : ''}`}>
             {ml ? 'കേൾക്കുക & കാണുക' : 'Listen & Watch'}
@@ -1425,16 +1430,16 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
             </div>
           )}
           {data && !error && data.readings.map((reading, i) => {
-            const slotLabel = data.slot_labels[reading.slot]?.[lang];
+            const slotLabel = data.slot_labels[reading.slot] ? localizedText(data.slot_labels[reading.slot], lang) : '';
             const passage = reading.passages[version];
             return (
               <div key={i} className="px-4 sm:px-6 py-5">
                 {slotLabel && <span lang={lang} className="block text-xs text-gray-400 uppercase tracking-wide">{slotLabel}</span>}
                 <h2
                   lang={lang}
-                  className={`text-xl text-white mb-3 ${reading.is_narrative ? 'font-bold' : 'font-semibold'} ${reading.is_connected_psalm ? 'italic' : ''} ${ml ? 'leading-relaxed' : ''}`}
+                  className={`text-xl text-white mb-3 ${reading.is_narrative ? 'font-bold' : 'font-semibold'} ${reading.is_connected_psalm ? 'italic' : ''} ${indic ? 'leading-relaxed' : ''}`}
                 >
-                  {reading.label[lang]}
+                  {localizedText(reading.label, lang)}
                 </h2>
                 {passage && (
                   <PassageView
@@ -1500,8 +1505,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                   <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold min-w-0">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
                   {readingHeaderControls}
                 </div>
-                <h1 lang={lang} className={`font-bold text-white ${ml ? 'text-xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
-                  {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
+                <h1 lang={lang} className={`font-bold text-white ${indic ? 'text-xl leading-relaxed' : 'text-2xl sm:text-3xl'}`}>
+                  {data ? localizedText(data.title, lang) : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : hi ? 'एक वर्ष में बाइबिल' : 'The Bible in a Year')}
                 </h1>
               </div>
 
@@ -1532,10 +1537,10 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
                     {data.period && (
                       <span
                         lang={lang}
-                        className={`text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-full border border-white/20 ${ml ? 'leading-relaxed' : ''}`}
+                        className={`text-xs sm:text-sm font-semibold px-2.5 py-1 rounded-full border border-white/20 ${indic ? 'leading-relaxed' : ''}`}
                         style={{ backgroundColor: data.period.color, color: data.period.text_color }}
                       >
-                        {data.period.name[lang]}
+                        {localizedText(data.period.name, lang)}
                       </span>
                     )}
                     {data.is_preview && data.day === 1 && (
@@ -1552,8 +1557,8 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
 
                   <ul className="mt-3 space-y-1">
                     {data.readings.map((reading, i) => (
-                      <li key={i} lang={lang} className={`text-gray-100 ${reading.is_narrative ? 'font-semibold' : ''} ${reading.is_connected_psalm ? 'italic' : ''} ${ml ? 'leading-relaxed' : ''}`}>
-                        {reading.label[lang]}
+                      <li key={i} lang={lang} className={`text-gray-100 ${reading.is_narrative ? 'font-semibold' : ''} ${reading.is_connected_psalm ? 'italic' : ''} ${indic ? 'leading-relaxed' : ''}`}>
+                        {localizedText(reading.label, lang)}
                       </li>
                     ))}
                   </ul>
@@ -1754,7 +1759,7 @@ const BibleInAYearPage: React.FC<BibleInAYearPageProps> = ({ navigate, locationP
       {isFullReading && showFloatingAudio && data && (
         <FloatingAudioControls
           day={data.day}
-          languageLabel={lang === 'ml' ? 'Malayalam' : 'English'}
+          languageLabel={lang === 'ml' ? 'Malayalam' : lang === 'hi' ? 'Hindi' : 'English'}
           isPlaying={isPlaying}
           currentTime={currentTime}
           duration={duration}

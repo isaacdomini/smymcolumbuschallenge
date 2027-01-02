@@ -4,7 +4,7 @@ import { apiFetch } from '../../services/api';
 import { useAuth } from '../../hooks/useAuth';
 import { storage } from '../../utils/storage';
 import {
-  API_BASE_URL, DailyReadingResponse, Lang, UI, formatDate, readStoredLang, todayOnDevice, withDeviceTimeZone,
+  API_BASE_URL, DailyReadingResponse, Lang, UI, formatDate, localizedText, readStoredLang, todayOnDevice, versionForLang, withDeviceTimeZone,
 } from './bibleReadingShared';
 import ShareAppButton from './ShareAppButton';
 
@@ -80,8 +80,10 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
     return () => { cancelled = true; };
   }, [user, data]);
 
-  const version = lang === 'ml' ? 'poc' : 'nrsvue';
+  const version = versionForLang(lang);
   const ml = lang === 'ml';
+  const hi = lang === 'hi';
+  const indic = ml || hi;
 
   const openFull = () => {
     const path = data ? `/bible-in-a-year/${data.day}` : '/bible-in-a-year';
@@ -104,8 +106,8 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs uppercase tracking-wider leading-snug text-yellow-500 font-bold">Bible in a Year · ബൈബിൾ ഒരു വർഷം കൊണ്ട്</p>
-            <h2 lang={lang} className={`font-bold text-white mt-2 ${ml ? 'text-xl leading-relaxed' : 'text-2xl'}`}>
-              {data ? data.title[lang] : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : 'The Bible in a Year')}
+            <h2 lang={lang} className={`font-bold text-white mt-2 ${indic ? 'text-xl leading-relaxed' : 'text-2xl'}`}>
+              {data ? localizedText(data.title, lang) : (ml ? 'ബൈബിൾ ഒരു വർഷം കൊണ്ട്' : hi ? 'एक वर्ष में बाइबिल' : 'The Bible in a Year')}
             </h2>
           </div>
           {user && completedToday && (
@@ -145,8 +147,8 @@ const DailyReading: React.FC<DailyReadingProps> = ({ navigate }) => {
 
             <ul className="mt-3 space-y-1">
               {data.readings.map((reading, i) => (
-                <li key={i} lang={lang} className={`text-gray-100 ${reading.is_narrative ? 'font-semibold' : ''} ${reading.is_connected_psalm ? 'italic' : ''} ${ml ? 'leading-relaxed' : ''}`}>
-                  {reading.label[lang]}
+                <li key={i} lang={lang} className={`text-gray-100 ${reading.is_narrative ? 'font-semibold' : ''} ${reading.is_connected_psalm ? 'italic' : ''} ${indic ? 'leading-relaxed' : ''}`}>
+                  {localizedText(reading.label, lang)}
                 </li>
               ))}
             </ul>
